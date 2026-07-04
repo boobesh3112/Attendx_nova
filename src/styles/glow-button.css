@@ -1,0 +1,27 @@
+/* Uiverse Glow Toggle Button Styles */
+
+.glow-toggle-button {
+  position: relative;
+  isolation: isolate;
+  will-change: transform;
+}
+
+.glow-toggle-active {
+  opacity: 1;
+}
+
+.glow-toggle-inactive {
+  opacity: 0.75;
+}
+
+.glow-toggle-inactive:hover {
+  opacity: 0.9;
+}
+
+/* GPU acceleration */
+.glow-toggle-button,
+.glow-toggle-button > * {
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  perspective: 1000px;
+}
