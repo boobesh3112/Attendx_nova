@@ -13,7 +13,8 @@
  *   • Staggered children entrance after sheet settles
  */
 
-import { useRef, useEffect, useCallback } from "react";
+import { useRef, useEffect, useCallback, useState } from "react";
+import { useScreenSize, getSheetConfig } from "../hooks/useScreenSize";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence, useDragControls } from "motion/react";
 import { X } from "lucide-react";
@@ -123,7 +124,25 @@ export function BottomSheet({
     []
   );
 
-  const maxH = SIZE_MAX[size];
+  // Dynamic screen sizing
+  const { width, height } = useScreenSize();
+  const sc = getSheetConfig(width, height);
+
+  // Keyboard-aware: track visual viewport height
+  const [keyboardH, setKeyboardH] = useState(0);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const handler = () => {
+      const kh = Math.max(0, window.innerHeight - vv.height);
+      setKeyboardH(kh > 80 ? kh : 0);
+    };
+    vv.addEventListener("resize", handler);
+    return () => vv.removeEventListener("resize", handler);
+  }, []);
+
+  // Size_MAX still used as a cap; sc.maxHeight provides the responsive value
+  const maxH = sc.maxHeight !== "85vh" ? sc.maxHeight : SIZE_MAX[size];
 
   const content = (
     <AnimatePresence>
@@ -159,16 +178,19 @@ export function BottomSheet({
               zIndex: zIndex + 1,
               maxHeight: maxH,
               willChange: "transform",
-              paddingBottom: "env(safe-area-inset-bottom, 12px)",
+              paddingBottom: keyboardH > 0
+                ? `${keyboardH}px`
+                : "env(safe-area-inset-bottom, 12px)",
+              transition: "padding-bottom 0.3s ease",
             }}
-            className="fixed bottom-0 left-0 right-0 flex flex-col rounded-t-3xl overflow-hidden"
+            className={`fixed bottom-0 left-0 right-0 flex flex-col overflow-hidden transition-all duration-300 ${sc.borderRadius}`}
             aria-modal="true"
             role="dialog"
             aria-label={title}
           >
             {/* Glass background */}
             <div
-              className="absolute inset-0 rounded-t-3xl"
+              className={`absolute inset-0 ${sc.borderRadius}`}
               style={{
                 background: "rgba(20,10,40,0.92)",
                 backdropFilter: "blur(24px)",
@@ -184,7 +206,7 @@ export function BottomSheet({
               aria-label="Drag to close"
             >
               <motion.div
-                className="w-10 h-1 rounded-full"
+                className={`${sc.handleWidth} h-1 rounded-full transition-all duration-300`}
                 style={{ background: "rgba(255,255,255,0.22)" }}
                 whileHover={{ scaleX: 1.2, background: "rgba(255,255,255,0.4)" }}
                 transition={{ duration: 0.15 }}
@@ -194,7 +216,7 @@ export function BottomSheet({
             {/* Header */}
             {(title || !hideClose) && (
               <div className="relative z-10 flex items-center justify-between px-6 pt-1 pb-3 flex-shrink-0">
-                <h2 className="text-lg font-semibold text-white tracking-tight">
+                <h2 className={`${sc.titleSize} font-semibold text-white tracking-tight transition-all duration-300`}>
                   {title ?? ""}
                 </h2>
                 {!hideClose && (
