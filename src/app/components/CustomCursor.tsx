@@ -194,9 +194,9 @@ export function CustomCursor() {
       >
         <motion.div
           animate={hovering
-            ? { width: 40, height: 40, background: "transparent", border: `2px solid ${RING_COLOR}`,
+            ? { width: 40, height: 40, background: "rgba(0,0,0,0)", border: `2px solid ${RING_COLOR}`,
                 boxShadow: `0 0 16px ${RING_COLOR}, 0 0 32px ${RING_COLOR}` }
-            : { width: 12, height: 12, background: GLOW_COLOR,   border: "none",
+            : { width: 12, height: 12, background: GLOW_COLOR,   border: "2px solid rgba(0,0,0,0)",
                 boxShadow: `0 0 10px ${GLOW_COLOR}, 0 0 20px rgba(167,139,250,0.45)` }
           }
           transition={{ type: "spring", stiffness: 400, damping: 26 }}
