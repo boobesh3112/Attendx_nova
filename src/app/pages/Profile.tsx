@@ -2176,7 +2176,7 @@ function TTSSettingsModal({ onClose }: { onClose: () => void }) {
 // ─── App Share Button + Sheet ─────────────────────────────────────────────────
 
 // ↓ Replace this with your actual Vercel deployment URL
-const APP_URL   = "https://YOUR_VERCEL_URL_HERE";
+const APP_URL   = "https://attendx-nova.vercel.app/";
 const APP_NAME  = "AttendX";
 const SHARE_MSG = `Check out AttendX — a smart attendance manager for class representatives!`;
 
