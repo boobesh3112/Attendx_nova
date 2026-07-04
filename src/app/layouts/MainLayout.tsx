@@ -3,7 +3,8 @@ import { motion, AnimatePresence } from "motion/react";
 import { Home, CheckSquare, Users, User, Calendar, GraduationCap } from "lucide-react";
 import { AIChatbot } from "../components/AIChatbot";
 import { AutoLogoutWarning } from "../components/AutoLogoutWarning";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
+import { useScreenSize, getNavConfig } from "../hooks/useScreenSize";
 import { AnimatedIcon } from "../components/AnimatedIcon";
 import { useAutoLogout } from "../hooks/useAutoLogout";
 import { useKeyboardShortcuts } from "../hooks/useKeyboardShortcuts";
@@ -35,7 +36,9 @@ export function MainLayout() {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const { showWarning, secondsLeft, stayLoggedIn, doLogout } = useAutoLogout();
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const scrollRef   = useRef<HTMLDivElement>(null);
+  const { width }   = useScreenSize();
+  const navConfig   = getNavConfig(width);
 
   const navItems = [
     { path: "/app",            icon: Home,          label: "Home",      key: "h" },
@@ -131,10 +134,10 @@ export function MainLayout() {
         onMouseLeave={handleMouseLeave}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
-        className="fixed bottom-0 left-0 right-0 glass-strong border-t border-white/10 px-2 py-3 z-50"
+        className="fixed bottom-0 left-0 right-0 glass-strong border-t border-white/10 z-50 overflow-hidden transition-all duration-300"
         style={{ willChange: "transform" }}
       >
-        <div className="max-w-lg mx-auto flex items-center justify-around relative">
+        <div className="flex items-stretch relative" style={{ maxWidth: "100%" }}>
           {/* Active indicator background with spring animation */}
           {navItems.map((item, i) => {
             const active = isActive(item.path);
@@ -181,7 +184,7 @@ export function MainLayout() {
                 onMouseEnter={() => { setHoveredIndex(index); sounds.playHover(); }}
                 onMouseLeave={() => setHoveredIndex(null)}
                 whileTap={{ scale: 0.9 }}
-                className={`relative flex flex-col items-center gap-1 px-4 py-2 rounded-xl transition-colors ${
+                className={`relative flex-1 min-w-0 flex flex-col items-center justify-center rounded-xl transition-all duration-300 ${navConfig.itemClass} ${
                   active ? "text-white" : "text-white/50"
                 }`}
                 style={{ zIndex: 1, willChange: "transform" }}
@@ -198,7 +201,7 @@ export function MainLayout() {
                     damping: 25,
                     mass: 0.5,
                   }}
-                  className="p-2 rounded-xl"
+                  className="p-1 rounded-xl"
                   style={{ willChange: "transform" }}
                 >
                   {active ? (
@@ -208,7 +211,7 @@ export function MainLayout() {
                       transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
                       style={{ willChange: "transform, opacity" }}
                     >
-                      <Icon size={20} />
+                      <Icon size={navConfig.iconSize} />
                     </motion.span>
                   ) : (
                     <motion.span
@@ -217,7 +220,7 @@ export function MainLayout() {
                       transition={{ duration: 2.8, repeat: Infinity, ease: "easeInOut", delay: index * 0.3 }}
                       style={{ willChange: "transform" }}
                     >
-                      <Icon size={20} />
+                      <Icon size={navConfig.iconSize} />
                     </motion.span>
                   )}
                 </motion.div>
@@ -233,7 +236,7 @@ export function MainLayout() {
                     stiffness: 400,
                     damping: 25,
                   }}
-                  className="text-xs font-medium"
+                  className={`${navConfig.labelClass} font-medium truncate w-full text-center leading-none transition-all duration-300`}
                   style={{ willChange: "transform, opacity" }}
                 >
                   {item.label}
