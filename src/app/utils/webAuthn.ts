@@ -1,208 +1,220 @@
 /**
- * WebAuthn Client Utilities — AttendX
- * Uses native WebAuthn API directly for maximum compatibility.
+ * webAuthn.ts — Final WebAuthn implementation for AttendX
+ * Uses native navigator.credentials API directly.
+ * No external libraries needed.
  */
 
-import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
+const CREDENTIAL_KEY = "webauthn_credential";
+const RP_NAME        = "AttendX";
+const TIMEOUT_MS     = 60_000;
 
-import {
-  credentialStore,
-  generateChallenge,
-  bufferToBase64url,
-  base64urlToBuffer,
-  type StoredCredential,
-} from "./webauthnStorage";
+// ─── Support checks ───────────────────────────────────────────────────────────
 
-const RP_ID   = window.location.hostname;
-const RP_NAME = "AttendX";
-const TIMEOUT = 60_000;
+export function isWebAuthnSupported(): boolean {
+  return typeof window !== "undefined" && !!window.PublicKeyCredential;
+}
 
-export interface WebAuthnResult {
+export function isHttps(): boolean {
+  return (
+    window.location.protocol === "https:" ||
+    window.location.hostname === "localhost" ||
+    window.location.hostname === "127.0.0.1"
+  );
+}
+
+export function isWebAuthnRegistered(): boolean {
+  return !!localStorage.getItem(CREDENTIAL_KEY);
+}
+
+export function getStoredCredentialId(): string | null {
+  return localStorage.getItem(CREDENTIAL_KEY);
+}
+
+export function clearStoredCredential(): void {
+  localStorage.removeItem(CREDENTIAL_KEY);
+}
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+export interface WebAuthnRegisterResult {
   success: boolean;
-  userId?: string;
   credentialId?: string;
   error?: string;
 }
 
+export interface WebAuthnAuthResult {
+  success: boolean;
+  error?: string;
+}
+
+// Keeps Profile.tsx happy
+export interface WebAuthnResult {
+  success: boolean;
+  credentialId?: string;
+  error?: string;
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function randomChallenge(): Uint8Array {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return bytes;
+}
+
+function base64urlToUint8(b64: string): Uint8Array {
+  // ✅ Safety check prevents "replace of undefined" crash
+  if (!b64 || typeof b64 !== "string") return new Uint8Array(0);
+  const padded = b64
+    .replace(/-/g, "+")
+    .replace(/_/g, "/")
+    .padEnd(b64.length + (4 - b64.length % 4) % 4, "=");
+  return Uint8Array.from(atob(padded), c => c.charCodeAt(0));
+}
+
+function uint8ToBase64url(buf: Uint8Array): string {
+  // ✅ Safety check
+  if (!buf) return "";
+  let str = "";
+  for (const b of buf) str += String.fromCharCode(b);
+  return btoa(str).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
+}
+
 // ─── Registration ─────────────────────────────────────────────────────────────
 
-export async function registerBiometric(
+export async function registerWebAuthn(
   userId: string,
   username: string,
-  displayName = username
-): Promise<WebAuthnResult> {
-  if (!browserSupportsWebAuthn()) {
-    return { success: false, error: "Biometrics not supported on this device." };
+): Promise<WebAuthnRegisterResult> {
+  if (!isWebAuthnSupported()) {
+    return { success: false, error: "Your device does not support biometric authentication." };
+  }
+  if (!isHttps()) {
+    return { success: false, error: "Biometric authentication requires a secure connection (HTTPS)." };
   }
 
+  const userIdBytes = new TextEncoder().encode(userId);
+
+  const options: PublicKeyCredentialCreationOptions = {
+    rp:        { id: window.location.hostname, name: RP_NAME },
+    user:      { id: userIdBytes, name: username, displayName: username },
+    challenge: randomChallenge(),
+    pubKeyCredParams: [
+      { type: "public-key", alg: -7   }, // ES256
+      { type: "public-key", alg: -257 }, // RS256
+    ],
+    timeout:     TIMEOUT_MS,
+    attestation: "none",
+    authenticatorSelection: {
+      authenticatorAttachment: "platform",   // ✅ forces THIS device fingerprint/face
+      userVerification:        "preferred",
+      residentKey:             "discouraged", // ✅ hides external security key options
+    },
+  };
+
   try {
-    // Generate random challenge
-    const challengeBytes = new Uint8Array(32);
-    crypto.getRandomValues(challengeBytes);
-
-    // Generate random user id bytes
-    const userIdBytes = new Uint8Array(16);
-    crypto.getRandomValues(userIdBytes);
-
-    const credential = await navigator.credentials.create({
-      publicKey: {
-        challenge: challengeBytes,
-        rp: { name: RP_NAME, id: RP_ID },
-        user: {
-          id: userIdBytes,
-          name: username,
-          displayName: displayName,
-        },
-        pubKeyCredParams: [
-          { type: "public-key", alg: -7 },   // ES256
-          { type: "public-key", alg: -257 },  // RS256
-        ],
-        timeout: TIMEOUT,
-        attestation: "none",
-        authenticatorSelection: {
-          userVerification: "preferred",
-          residentKey: "preferred",
-        },
-      },
-    }) as PublicKeyCredential;
-
-    if (!credential) {
+    const credential = await navigator.credentials.create({ publicKey: options });
+    if (!credential || credential.type !== "public-key") {
       return { success: false, error: "Registration failed — no credential returned." };
     }
 
-    const credId = credential.id;
-    const stored: StoredCredential = {
-      credentialId: credId,
-      publicKey:    "",
-      counter:      0,
-      deviceType:   "platform",
-      backedUp:     false,
-      transports:   [],
-      userId,
-      username,
-      createdAt:    new Date().toISOString(),
-      lastUsedAt:   new Date().toISOString(),
-    };
-    credentialStore.saveCredential(stored);
+    const pkCred      = credential as PublicKeyCredential;
+    const credentialId = uint8ToBase64url(new Uint8Array(pkCred.rawId));
 
-    return { success: true, credentialId: credId };
-  } catch (err: any) {
+    // Store only the public credential ID
+    localStorage.setItem(CREDENTIAL_KEY, credentialId);
+
+    return { success: true, credentialId };
+  } catch (err) {
     return { success: false, error: mapWebAuthnError(err) };
   }
 }
 
 // ─── Authentication ───────────────────────────────────────────────────────────
 
-export async function authenticateBiometric(
-  userId: string,
-  userVerification: "required" | "preferred" = "preferred"
-): Promise<WebAuthnResult> {
-  if (!browserSupportsWebAuthn()) {
-    return { success: false, error: "Biometrics not supported on this device." };
+export async function authenticateWebAuthn(): Promise<WebAuthnAuthResult> {
+  if (!isWebAuthnSupported()) {
+    return { success: false, error: "Your device does not support biometric authentication." };
+  }
+  if (!isHttps()) {
+    return { success: false, error: "Biometric authentication requires a secure connection (HTTPS)." };
   }
 
-  const credentials = credentialStore.getCredentialsByUser(userId);
-  if (credentials.length === 0) {
-    return { success: false, error: "No biometric registered. Please register first." };
+  const storedId = localStorage.getItem(CREDENTIAL_KEY);
+  if (!storedId) {
+    return { success: false, error: "No fingerprint registered. Please register in Profile → Security first." };
   }
+
+  const options: PublicKeyCredentialRequestOptions = {
+    challenge:        randomChallenge(),
+    rpId:             window.location.hostname,
+    timeout:          TIMEOUT_MS,
+    userVerification: "preferred",
+    allowCredentials: [
+      {
+        id:         base64urlToUint8(storedId),
+        type:       "public-key",
+        transports: ["internal"],
+      },
+    ],
+  };
 
   try {
-    const challengeBytes = new Uint8Array(32);
-    crypto.getRandomValues(challengeBytes);
-
-    const assertion = await navigator.credentials.get({
-      publicKey: {
-        challenge: challengeBytes,
-        rpId: RP_ID,
-        timeout: TIMEOUT,
-        userVerification,
-        allowCredentials: credentials.map(c => ({
-          id: base64urlToBuffer(c.credentialId),
-          type: "public-key" as const,
-        })),
-      },
-    }) as PublicKeyCredential;
-
-    if (!assertion) {
-      return { success: false, error: "Authentication failed." };
+    const assertion = await navigator.credentials.get({ publicKey: options });
+    if (!assertion || assertion.type !== "public-key") {
+      return { success: false, error: "Authentication failed — no assertion returned." };
     }
-
-    credentialStore.updateCounter(assertion.id, Date.now());
-
-    return { success: true, userId, credentialId: assertion.id };
-  } catch (err: any) {
+    return { success: true };
+  } catch (err) {
     return { success: false, error: mapWebAuthnError(err) };
   }
 }
 
-export async function authenticateForAttendance(
-  userId: string
-): Promise<WebAuthnResult> {
-  return authenticateBiometric(userId, "required");
-}
-
 // ─── Error mapping ────────────────────────────────────────────────────────────
 
-export function mapWebAuthnError(err: any): string {
-  const name = err?.name ?? "";
+export function mapWebAuthnError(err: unknown): string {
+  const name = (err as DOMException)?.name ?? "";
   switch (name) {
     case "NotAllowedError":
       return "Biometric cancelled or timed out. Please try again.";
     case "InvalidStateError":
-      return "This device is already registered. Remove and re-add if needed.";
+      return "This device is already registered.";
     case "NotSupportedError":
-      return "Your device does not support biometric authentication.";
+      return "Your device does not support biometrics.";
     case "SecurityError":
-      return "Biometrics require HTTPS. Please ensure a secure connection.";
+      return "Biometrics require a secure connection (HTTPS).";
     case "AbortError":
       return "Biometric request was aborted.";
     case "UnknownError":
       return "An unknown error occurred. Please try again.";
     default:
-      return err?.message ?? "Biometric authentication failed. Please try again.";
+      return (err as Error)?.message ??
+        "Biometric authentication failed. Please try again.";
   }
 }
 
-export { browserSupportsWebAuthn as isBiometricSupported };
+// ─── Compat exports for Profile.tsx ──────────────────────────────────────────
 
-// ─── Helper exports for Profile.tsx ──────────────────────────────────────────
-
-export function isWebAuthnSupported(): boolean {
-  return !!window.PublicKeyCredential;
-}
-
-export function isWebAuthnRegistered(): boolean {
-  try {
-    const user = JSON.parse(localStorage.getItem("user") ?? "{}");
-    const userId = user.email ?? user.name ?? "attendx-user";
-    return credentialStore.getCredentialsByUser(userId).length > 0;
-  } catch {
-    return false;
-  }
-}
-
-export function isHttps(): boolean {
-  return (
-    window.location.protocol === "https:" ||
-    window.location.hostname === "localhost"
-  );
-}
-
-export function registerWebAuthn(
+export function registerBiometric(
   userId: string,
-  displayName: string
-): Promise<WebAuthnResult> {
-  return registerBiometric(userId, userId, displayName);
+  username: string,
+): Promise<WebAuthnRegisterResult> {
+  return registerWebAuthn(userId, username);
 }
 
-export function clearStoredCredential(): void {
-  try {
-    const user = JSON.parse(localStorage.getItem("user") ?? "{}");
-    const userId = user.email ?? user.name ?? "attendx-user";
-    credentialStore
-      .getCredentialsByUser(userId)
-      .forEach(c => credentialStore.deleteCredential(c.credentialId));
-  } catch {
-    localStorage.removeItem("webauthn_credential");
-  }
+export function authenticateBiometric(
+  _userId: string,
+  _userVerification?: string,
+): Promise<WebAuthnAuthResult> {
+  return authenticateWebAuthn();
+}
+
+export function authenticateForAttendance(
+  _userId: string,
+): Promise<WebAuthnAuthResult> {
+  return authenticateWebAuthn();
+}
+
+export function isBiometricSupported(): boolean {
+  return isWebAuthnSupported();
 }
