@@ -245,3 +245,40 @@ export function mapWebAuthnError(err: any): string {
 }
 
 export { browserSupportsWebAuthn as isBiometricSupported };
+// ─── Helper exports for Profile.tsx ──────────────────────────────────────────
+
+export function isWebAuthnSupported(): boolean {
+  return browserSupportsWebAuthn();
+}
+
+export function isWebAuthnRegistered(): boolean {
+  return credentialStore.getCredentialsByUser(
+    (() => { 
+      try { 
+        return JSON.parse(localStorage.getItem("user") ?? "{}").email ?? "attendx-user"; 
+      } catch { 
+        return "attendx-user"; 
+      } 
+    })()
+  ).length > 0;
+}
+
+export function isHttps(): boolean {
+  return window.location.protocol === "https:" || 
+         window.location.hostname === "localhost";
+}
+
+export function registerWebAuthn(userId: string, displayName: string) {
+  return registerBiometric(userId, userId, displayName);
+}
+
+export function clearStoredCredential(): void {
+  try {
+    const user = JSON.parse(localStorage.getItem("user") ?? "{}");
+    const userId = user.email ?? "attendx-user";
+    credentialStore.getCredentialsByUser(userId)
+      .forEach(c => credentialStore.deleteCredential(c.credentialId));
+  } catch {
+    localStorage.removeItem("webauthn_credential");
+  }
+}
