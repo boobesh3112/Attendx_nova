@@ -60,7 +60,6 @@ export async function registerBiometric(
         timeout: TIMEOUT,
         attestation: "none",
         authenticatorSelection: {
-          authenticatorAttachment: "platform",
           userVerification: "preferred",
           residentKey: "preferred",
         },
