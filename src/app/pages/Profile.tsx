@@ -57,20 +57,12 @@ export function Profile() {
   const navigate = useNavigate();
   const [showModal, setShowModal] = useState<string | null>(null);
 
-  // Section refs for auto-scroll-then-open behaviour
   const profileRef      = useRef<HTMLDivElement>(null);
   const securityRef     = useRef<HTMLDivElement>(null);
   const notificationsRef = useRef<HTMLDivElement>(null);
   const appearanceRef   = useRef<HTMLDivElement>(null);
   const companionRef    = useRef<HTMLDivElement>(null);
   const dataRef         = useRef<HTMLDivElement>(null);
-
-  /**
-   * Scroll a section into view then open the sheet after the scroll settles.
-   * Delay is intentionally short (300 ms) — enough for the animation to start
-   * but not so long that the UX feels sluggish.
-   */
-  // Per-card refs for more precise scroll targeting
   const changePasswordCardRef = useRef<HTMLDivElement>(null);
   const changePinCardRef      = useRef<HTMLDivElement>(null);
   const changePatternCardRef  = useRef<HTMLDivElement>(null);
@@ -87,6 +79,7 @@ export function Profile() {
       setShowModal(modalKey);
     }
   };
+
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [soundsEnabled, setSoundsEnabled] = useState(sounds.isEnabled());
   const [hapticsEnabled, setHapticsEnabled] = useState(storage.getSetting("hapticsEnabled", true));
@@ -102,7 +95,6 @@ export function Profile() {
   const [autoLogout, setAutoLogout] = useState<LogoutTimeout>(getAutoLogoutTimeout());
   const [selectedCompanion, setSelectedCompanion] = useState<CompanionType>(companionManager.getCompanion());
 
-  // Subscribe to theme changes
   useEffect(() => {
     const unsubscribe = themeSystem.subscribe((theme) => {
       setCurrentTheme(theme);
@@ -114,12 +106,7 @@ export function Profile() {
     themeSystem.setTheme(theme);
     sounds.playClick();
     haptics.light();
-
-    const themeLabels = {
-      light: "Light Mode",
-      dark: "Dark Mode",
-      amoled: "AMOLED Mode"
-    };
+    const themeLabels = { light: "Light Mode", dark: "Dark Mode", amoled: "AMOLED Mode" };
     toast.success(`${themeLabels[theme]} activated`);
   };
 
@@ -181,9 +168,7 @@ export function Profile() {
       toast.error("Your browser does not support push notifications.");
       return;
     }
-
     if (notifEnabled) {
-      // Disable
       pushNotifications.disable();
       setNotifEnabled(false);
       toast.success("Push notifications disabled.");
@@ -191,20 +176,16 @@ export function Profile() {
       sounds.playClick();
       return;
     }
-
-    // Check if already denied
     const permState = getPermissionState();
     if (permState === "denied") {
       toast.error("Notifications are blocked. Please enable them in your browser settings.", { duration: 5000 });
       haptics.error();
       return;
     }
-
     setNotifLoading(true);
     haptics.medium();
     const result = await pushNotifications.enable();
     setNotifLoading(false);
-
     if (result.success) {
       setNotifEnabled(true);
       toast.success("Push notifications enabled! You'll receive attendance alerts.");
@@ -258,7 +239,6 @@ export function Profile() {
 
   return (
     <div className="min-h-screen p-4 space-y-6 pb-24">
-      {/* Header */}
       <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }}>
         <h1 className="text-2xl font-bold text-white mb-1">Profile</h1>
         <p className="text-white/60 text-sm">Manage your account and settings</p>
@@ -343,7 +323,7 @@ export function Profile() {
       >
         <SectionLabel>Security</SectionLabel>
         <div ref={changePasswordCardRef}>
-        <SettingCard icon={Lock} title="Change Password" description="Update your account password" onClick={() => openSheet("changePassword", changePasswordCardRef)} />
+          <SettingCard icon={Lock} title="Change Password" description="Update your account password" onClick={() => openSheet("changePassword", changePasswordCardRef)} />
         </div>
         <SettingCard
           icon={Smartphone}
@@ -353,12 +333,12 @@ export function Profile() {
         />
         <div ref={changePinCardRef} style={{ display: "none" }} />
         <div ref={changePatternCardRef}>
-        <SettingCard
-          icon={Lock}
-          title={patternAuth.has() ? "Change Pattern" : "Set Pattern Lock"}
-          description={patternAuth.has() ? "Update your login pattern" : "Add pattern lock for quick login"}
-          onClick={() => openSheet("changePattern", changePatternCardRef)}
-        />
+          <SettingCard
+            icon={Lock}
+            title={patternAuth.has() ? "Change Pattern" : "Set Pattern Lock"}
+            description={patternAuth.has() ? "Update your login pattern" : "Add pattern lock for quick login"}
+            onClick={() => openSheet("changePattern", changePatternCardRef)}
+          />
         </div>
         <div className="glass-strong rounded-2xl p-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -376,7 +356,7 @@ export function Profile() {
           </motion.button>
         </div>
 
-        {/* Fingerprint Login — WebAuthn */}
+        {/* Fingerprint Login */}
         <div className="glass-strong rounded-2xl p-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <AnimatedIcon icon={Fingerprint} size={20} iconCls={fingerprintRegistered ? "text-purple-400" : "text-white"} anim={fingerprintRegistered ? "pulse" : "breathe"} />
@@ -429,11 +409,8 @@ export function Profile() {
         <SectionLabel>Notifications</SectionLabel>
         <div className="glass-strong rounded-2xl p-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            {/* Animated bell — rings when enabled */}
             <motion.div
-              animate={notifEnabled ? {
-                rotate: [0, -15, 15, -10, 10, -5, 5, 0],
-              } : { rotate: 0 }}
+              animate={notifEnabled ? { rotate: [0, -15, 15, -10, 10, -5, 5, 0] } : { rotate: 0 }}
               transition={{ duration: 0.6, repeat: notifEnabled ? Infinity : 0, repeatDelay: 4 }}
             >
               {notifEnabled ? (
@@ -465,9 +442,7 @@ export function Profile() {
               whileTap={{ scale: 0.95 }}
               onClick={handleNotifToggle}
               disabled={notifLoading}
-              className={`w-14 h-8 rounded-full transition-colors duration-300 relative disabled:opacity-50 ${
-                notifEnabled ? "bg-purple-500" : "bg-white/20"
-              }`}
+              className={`w-14 h-8 rounded-full transition-colors duration-300 relative disabled:opacity-50 ${notifEnabled ? "bg-purple-500" : "bg-white/20"}`}
             >
               {notifLoading ? (
                 <motion.div
@@ -500,8 +475,6 @@ export function Profile() {
         className="space-y-3"
       >
         <SectionLabel>Appearance & Feedback</SectionLabel>
-
-        {/* Theme Selector - Three Mutually Exclusive Options */}
         <div className="glass-strong rounded-2xl p-5">
           <div className="flex items-center gap-3 mb-4">
             {currentTheme === "light" && <AnimatedIcon icon={Sun} size={20} iconCls="text-white" anim="pulse" />}
@@ -516,81 +489,34 @@ export function Profile() {
               </p>
             </div>
           </div>
-
           <div className="grid grid-cols-3 gap-2">
-            {/* Light Mode */}
-            <motion.button
-              whileTap={{ scale: 0.95 }}
-              onClick={() => handleThemeChange("light")}
-              className={`p-3 rounded-xl text-center transition-all ${
-                currentTheme === "light"
-                  ? "bg-gradient-to-br from-purple-500 to-pink-500 text-white shadow-lg"
-                  : "glass text-white/70 hover:bg-white/10"
-              }`}
-            >
+            <motion.button whileTap={{ scale: 0.95 }} onClick={() => handleThemeChange("light")}
+              className={`p-3 rounded-xl text-center transition-all ${currentTheme === "light" ? "bg-gradient-to-br from-purple-500 to-pink-500 text-white shadow-lg" : "glass text-white/70 hover:bg-white/10"}`}>
               <AnimatedIcon icon={Sun} size={20} iconCls="mx-auto mb-1" anim="pulse" />
               <p className="text-xs font-medium">Light</p>
             </motion.button>
-
-            {/* Dark Mode */}
-            <motion.button
-              whileTap={{ scale: 0.95 }}
-              onClick={() => handleThemeChange("dark")}
-              className={`p-3 rounded-xl text-center transition-all ${
-                currentTheme === "dark"
-                  ? "bg-gradient-to-br from-indigo-600 to-purple-600 text-white shadow-lg"
-                  : "glass text-white/70 hover:bg-white/10"
-              }`}
-            >
+            <motion.button whileTap={{ scale: 0.95 }} onClick={() => handleThemeChange("dark")}
+              className={`p-3 rounded-xl text-center transition-all ${currentTheme === "dark" ? "bg-gradient-to-br from-indigo-600 to-purple-600 text-white shadow-lg" : "glass text-white/70 hover:bg-white/10"}`}>
               <AnimatedIcon icon={Moon} size={20} iconCls="mx-auto mb-1" anim="float" />
               <p className="text-xs font-medium">Dark</p>
             </motion.button>
-
-            {/* AMOLED Mode */}
-            <motion.button
-              whileTap={{ scale: 0.95 }}
-              onClick={() => handleThemeChange("amoled")}
-              className={`p-3 rounded-xl text-center transition-all ${
-                currentTheme === "amoled"
-                  ? "bg-black text-white shadow-lg shadow-purple-500/50 ring-2 ring-purple-500"
-                  : "glass text-white/70 hover:bg-white/10"
-              }`}
-            >
+            <motion.button whileTap={{ scale: 0.95 }} onClick={() => handleThemeChange("amoled")}
+              className={`p-3 rounded-xl text-center transition-all ${currentTheme === "amoled" ? "bg-black text-white shadow-lg shadow-purple-500/50 ring-2 ring-purple-500" : "glass text-white/70 hover:bg-white/10"}`}>
               <AnimatedIcon icon={Zap} size={20} iconCls="mx-auto mb-1" anim="signal" />
               <p className="text-xs font-medium">AMOLED</p>
             </motion.button>
           </div>
-
           {currentTheme === "amoled" && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              className="mt-3 pt-3 border-t border-white/10"
-            >
+            <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="mt-3 pt-3 border-t border-white/10">
               <p className="text-white/60 text-xs leading-relaxed">
-                ✨ AMOLED mode features a continuously animated aurora background with flowing energy waves,
-                neural network connections, and particle effects — optimized for OLED displays.
+                ✨ AMOLED mode features a continuously animated aurora background with flowing energy waves, neural network connections, and particle effects — optimized for OLED displays.
               </p>
             </motion.div>
           )}
         </div>
 
-        <ToggleCard
-          icon={soundsEnabled ? Volume2 : VolumeX}
-          title="Sound Effects"
-          description="Enable or disable app sounds"
-          enabled={soundsEnabled}
-          onToggle={handleSoundsToggle}
-        />
-
-        <ToggleCard
-          icon={Vibrate}
-          title="Haptic Feedback"
-          description="Enable vibration feedback"
-          enabled={hapticsEnabled}
-          onToggle={handleHapticsToggle}
-        />
+        <ToggleCard icon={soundsEnabled ? Volume2 : VolumeX} title="Sound Effects" description="Enable or disable app sounds" enabled={soundsEnabled} onToggle={handleSoundsToggle} />
+        <ToggleCard icon={Vibrate} title="Haptic Feedback" description="Enable vibration feedback" enabled={hapticsEnabled} onToggle={handleHapticsToggle} />
 
         <div className="glass-strong rounded-2xl p-4">
           <div className="flex items-center justify-between mb-3">
@@ -603,27 +529,16 @@ export function Profile() {
                 <p className="text-white/50 text-xs">Enable text-to-speech announcements</p>
               </div>
             </div>
-            <motion.button
-              whileTap={{ scale: 0.95 }}
-              onClick={handleTTSToggle}
-              className={`w-14 h-8 rounded-full transition-colors duration-300 relative ${ttsEnabled ? "bg-green-500" : "bg-white/20"}`}
-            >
-              <motion.div
-                animate={{ x: ttsEnabled ? 26 : 2 }}
-                transition={{ type: "spring", stiffness: 400, damping: 30 }}
-                className="absolute top-1 w-6 h-6 bg-white rounded-full shadow-md"
-              />
+            <motion.button whileTap={{ scale: 0.95 }} onClick={handleTTSToggle}
+              className={`w-14 h-8 rounded-full transition-colors duration-300 relative ${ttsEnabled ? "bg-green-500" : "bg-white/20"}`}>
+              <motion.div animate={{ x: ttsEnabled ? 26 : 2 }} transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                className="absolute top-1 w-6 h-6 bg-white rounded-full shadow-md" />
             </motion.button>
           </div>
           {ttsEnabled && (
-            <motion.button
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              whileTap={{ scale: 0.98 }}
-              onClick={() => openSheet("ttsSettings", appearanceRef)}
-              className="w-full mt-3 py-2 glass rounded-xl text-white/70 text-sm hover:bg-white/10 transition-all"
-            >
+            <motion.button initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
+              whileTap={{ scale: 0.98 }} onClick={() => openSheet("ttsSettings", appearanceRef)}
+              className="w-full mt-3 py-2 glass rounded-xl text-white/70 text-sm hover:bg-white/10 transition-all">
               Configure Voice Settings
             </motion.button>
           )}
@@ -650,15 +565,8 @@ export function Profile() {
               { key: "none" as const, label: "None", icon: "➖", desc: "No Assistant" },
             ] as const).map(({ key, label, icon, desc }) => (
               <motion.button key={key} whileTap={{ scale: 0.95 }}
-                onClick={() => {
-                  companionManager.setCompanion(key);
-                  setSelectedCompanion(key);
-                  sounds.playClick();
-                  haptics.light();
-                  toast.success(`AI Companion: ${label}`);
-                }}
-                className={`p-3 rounded-xl text-center transition-all ${selectedCompanion === key ? "bg-gradient-to-br from-purple-500 to-pink-500 text-white shadow-lg" : "glass text-white/70 hover:bg-white/10"}`}
-              >
+                onClick={() => { companionManager.setCompanion(key); setSelectedCompanion(key); sounds.playClick(); haptics.light(); toast.success(`AI Companion: ${label}`); }}
+                className={`p-3 rounded-xl text-center transition-all ${selectedCompanion === key ? "bg-gradient-to-br from-purple-500 to-pink-500 text-white shadow-lg" : "glass text-white/70 hover:bg-white/10"}`}>
                 <div className="text-2xl mb-1">{icon}</div>
                 <p className="text-xs font-semibold">{label}</p>
                 <p className="text-white/40 text-[10px] mt-0.5">{desc}</p>
@@ -669,18 +577,13 @@ export function Profile() {
       </motion.div>
 
       {/* Data Management */}
-      <motion.div ref={dataRef}
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.2 }}
-        className="space-y-3"
-      >
+      <motion.div ref={dataRef} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="space-y-3">
         <SectionLabel>Data Management</SectionLabel>
         <div ref={timetableCardRef}>
-        <SettingCard icon={Calendar} title="Edit Timetable" description="Modify your class schedule" onClick={() => openSheet("editTimetable", timetableCardRef)} />
+          <SettingCard icon={Calendar} title="Edit Timetable" description="Modify your class schedule" onClick={() => openSheet("editTimetable", timetableCardRef)} />
         </div>
         <div ref={backupCardRef}>
-        <SettingCard icon={Download} title="Backup Data" description="Create a backup of all your data" onClick={() => openSheet("backup", backupCardRef)} />
+          <SettingCard icon={Download} title="Backup Data" description="Create a backup of all your data" onClick={() => openSheet("backup", backupCardRef)} />
         </div>
         <SettingCard icon={Upload} title="Restore Data" description="Restore from a previous backup" onClick={() => openSheet("restore", dataRef)} />
         <SettingCard icon={Archive} title="End Semester" description="Archive current semester data" onClick={() => openSheet("endSemester", dataRef)} danger />
@@ -705,8 +608,7 @@ export function Profile() {
             ]).map(({ key, label, desc }) => (
               <motion.button key={key} whileTap={{ scale: 0.95 }}
                 onClick={() => { animationMode.set(key); setCurrentAnimMode(key); sounds.playClick(); haptics.light(); toast.success(`Animation: ${label}`); }}
-                className={`p-3 rounded-xl text-center transition-all ${currentAnimMode === key ? "bg-gradient-to-br from-purple-500 to-pink-500 text-white shadow-lg" : "glass text-white/70 hover:bg-white/10"}`}
-              >
+                className={`p-3 rounded-xl text-center transition-all ${currentAnimMode === key ? "bg-gradient-to-br from-purple-500 to-pink-500 text-white shadow-lg" : "glass text-white/70 hover:bg-white/10"}`}>
                 <p className="text-xs font-semibold">{label}</p>
                 <p className="text-white/50 text-[10px] mt-0.5">{desc}</p>
               </motion.button>
@@ -737,8 +639,7 @@ export function Profile() {
             ]).map(({ key, label }) => (
               <motion.button key={key} whileTap={{ scale: 0.95 }}
                 onClick={() => { setAutoLogoutTimeout(key); setAutoLogout(key); sounds.playClick(); haptics.light(); toast.success(`Auto logout: ${label}`); }}
-                className={`py-2.5 rounded-xl text-sm font-medium transition-all ${autoLogout === key ? "bg-white text-purple-600" : "glass text-white/70 hover:bg-white/10"}`}
-              >
+                className={`py-2.5 rounded-xl text-sm font-medium transition-all ${autoLogout === key ? "bg-white text-purple-600" : "glass text-white/70 hover:bg-white/10"}`}>
                 {label}
               </motion.button>
             ))}
@@ -746,7 +647,6 @@ export function Profile() {
         </div>
       </motion.div>
 
-      {/* Creator Card */}
       {/* Help & Support */}
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 }} className="space-y-3">
         <SectionLabel>Help & Support</SectionLabel>
@@ -757,7 +657,6 @@ export function Profile() {
         <CreatorCard animMode={currentAnimMode} />
       </motion.div>
 
-      {/* Share AttendX */}
       <AppShareButton />
 
       {/* Logout */}
@@ -775,12 +674,7 @@ export function Profile() {
 
       {/* Modals */}
       <AnimatePresence>
-        {showLogoutConfirm && (
-          <LogoutConfirmModal
-            onConfirm={doLogout}
-            onClose={() => setShowLogoutConfirm(false)}
-          />
-        )}
+        {showLogoutConfirm && <LogoutConfirmModal onConfirm={doLogout} onClose={() => setShowLogoutConfirm(false)} />}
         {showModal === "changePassword" && <ChangePasswordModal onClose={() => setShowModal(null)} />}
         {showModal === "changePIN" && <ChangePINModal onClose={() => setShowModal(null)} />}
         {showModal === "changePattern" && <PatternSetupModal onClose={() => setShowModal(null)} />}
@@ -793,7 +687,6 @@ export function Profile() {
         {showModal === "ttsSettings" && <TTSSettingsModal onClose={() => setShowModal(null)} />}
       </AnimatePresence>
 
-      {/* Face Scan Modal */}
       <FaceScan
         mode="register"
         userId={user.id || "user"}
@@ -844,19 +737,15 @@ function ToggleCard({ icon: Icon, title, description, enabled, onToggle }: any) 
   );
 }
 
-// ModalWrapper now delegates to BottomSheet so all Profile modals get
-// the premium slide-up-from-bottom treatment automatically.
 function ModalWrapper({ children, onClose, title }: { children: React.ReactNode; onClose: () => void; title: string }) {
   return (
     <BottomSheet isOpen onClose={onClose} title={title} size="lg" zIndex={220}>
-      <div className="mb-2">
-        {children}
-      </div>
+      <div className="mb-2">{children}</div>
     </BottomSheet>
   );
 }
 
-// ─── Logout Confirmation Modal ────────────────────────────────────────────────
+// ─── Logout Confirmation Modal ───────────────────────────────────────────────
 
 function LogoutConfirmModal({ onConfirm, onClose }: { onConfirm: () => void; onClose: () => void }) {
   return (
@@ -870,10 +759,7 @@ function LogoutConfirmModal({ onConfirm, onClose }: { onConfirm: () => void; onC
             transition={{ delay: 0.1, type: "spring", damping: 14, stiffness: 200 }}
             className="w-20 h-20 mx-auto mb-6 bg-gradient-to-br from-red-500 to-orange-500 rounded-full flex items-center justify-center shadow-2xl shadow-red-500/40"
           >
-            <motion.div
-              animate={{ x: [0, 3, 0, -3, 0] }}
-              transition={{ duration: 1.4, repeat: Infinity, ease: "easeInOut", delay: 0.5 }}
-            >
+            <motion.div animate={{ x: [0, 3, 0, -3, 0] }} transition={{ duration: 1.4, repeat: Infinity, ease: "easeInOut", delay: 0.5 }}>
               <AnimatedIcon icon={LogOut} size={36} iconCls="text-white" anim="shake" />
             </motion.div>
           </motion.div>
@@ -895,7 +781,7 @@ function LogoutConfirmModal({ onConfirm, onClose }: { onConfirm: () => void; onC
   );
 }
 
-// ─── Module-level Field component (prevents re-mount on each keystroke) ────────
+// ─── ProfileFormField ────────────────────────────────────────────────────────
 
 function ProfileFormField({
   label, field, placeholder, type = "text", required = false,
@@ -928,7 +814,7 @@ function ProfileFormField({
   );
 }
 
-// ─── Edit Profile Modal ────────────────────────────────────────────────────────
+// ─── Edit Profile Modal ──────────────────────────────────────────────────────
 
 function EditProfileModal({ onClose }: { onClose: () => void }) {
   const user = getUser();
@@ -960,12 +846,43 @@ function EditProfileModal({ onClose }: { onClose: () => void }) {
     if (errors[key]) setErrors(prev => { const e = { ...prev }; delete e[key]; return e; });
   };
 
+  // ✅ FIXED — Compress image before saving to prevent localStorage overflow
   const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) { toast.error("Photo must be under 2MB"); return; }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Photo must be under 5MB");
+      return;
+    }
+
     const reader = new FileReader();
-    reader.onload = (ev) => setProfilePhoto(ev.target?.result as string);
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const MAX_SIZE = 200;
+        let width = img.width;
+        let height = img.height;
+
+        if (width > height) {
+          if (width > MAX_SIZE) { height = Math.round(height * MAX_SIZE / width); width = MAX_SIZE; }
+        } else {
+          if (height > MAX_SIZE) { width = Math.round(width * MAX_SIZE / height); height = MAX_SIZE; }
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx?.drawImage(img, 0, 0, width, height);
+
+        const compressed = canvas.toDataURL("image/jpeg", 0.6);
+        setProfilePhoto(compressed);
+
+        const kb = Math.round(compressed.length / 1024);
+        toast.success(`Photo compressed to ~${kb}KB ✅`);
+      };
+      img.src = ev.target?.result as string;
+    };
     reader.readAsDataURL(file);
   };
 
@@ -978,6 +895,7 @@ function EditProfileModal({ onClose }: { onClose: () => void }) {
     return Object.keys(e).length === 0;
   };
 
+  // ✅ FIXED — Safe save with fallback if storage is full
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!validate()) { haptics.error(); sounds.playError(); return; }
@@ -985,14 +903,31 @@ function EditProfileModal({ onClose }: { onClose: () => void }) {
     const updatedUser = { ...user, name: formData.name, email: formData.email, phone: formData.phone, profilePhoto };
     const updatedSetup = { ...setup, ...formData };
 
-    localStorage.setItem("user", JSON.stringify(updatedUser));
-    localStorage.setItem("setupData", JSON.stringify(updatedSetup));
-
-    toast.success("Profile updated!");
-    haptics.success();
-    sounds.playSuccess();
-    onClose();
-    window.location.reload();
+    try {
+      localStorage.setItem("user", JSON.stringify(updatedUser));
+      localStorage.setItem("setupData", JSON.stringify(updatedSetup));
+      toast.success("Profile updated!");
+      haptics.success();
+      sounds.playSuccess();
+      onClose();
+      window.location.reload();
+    } catch (err) {
+      // Storage full — save without photo to protect other data
+      toast.error("Storage full! Saving without photo. Try a smaller image.");
+      haptics.error();
+      const userWithoutPhoto = { ...updatedUser, profilePhoto: "" };
+      try {
+        localStorage.setItem("user", JSON.stringify(userWithoutPhoto));
+        localStorage.setItem("setupData", JSON.stringify(updatedSetup));
+        toast.success("Profile saved (without photo).");
+        haptics.success();
+        onClose();
+        window.location.reload();
+      } catch {
+        toast.error("Could not save. Please clear some app data first.");
+        haptics.error();
+      }
+    }
   };
 
   const tabs = [
@@ -1006,7 +941,6 @@ function EditProfileModal({ onClose }: { onClose: () => void }) {
   return (
     <ModalWrapper onClose={onClose} title="Edit Profile">
       <form onSubmit={handleSubmit}>
-        {/* Avatar */}
         <div className="flex flex-col items-center mb-6">
           <div className="relative">
             {profilePhoto ? (
@@ -1026,23 +960,15 @@ function EditProfileModal({ onClose }: { onClose: () => void }) {
             </motion.button>
           </div>
           <input ref={fileInputRef} type="file" accept="image/*" onChange={handlePhotoChange} className="hidden" />
-          <p className="text-white/40 text-xs mt-2">Tap camera to change photo</p>
+          <p className="text-white/40 text-xs mt-2">Tap camera to change photo (auto-compressed)</p>
         </div>
 
-        {/* Tab Navigation */}
         <div className="grid grid-cols-3 gap-1 glass rounded-xl p-1 mb-6">
           {tabs.map(tab => (
-            <motion.button
-              key={tab.key}
-              type="button"
-              whileTap={{ scale: 0.97 }}
-              onClick={() => setActiveSection(tab.key)}
+            <motion.button key={tab.key} type="button" whileTap={{ scale: 0.97 }} onClick={() => setActiveSection(tab.key)}
               className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-all ${
-                activeSection === tab.key
-                  ? "bg-purple-600 text-white shadow-md"
-                  : "text-white/50 hover:text-white/80"
-              }`}
-            >
+                activeSection === tab.key ? "bg-purple-600 text-white shadow-md" : "text-white/50 hover:text-white/80"
+              }`}>
               <tab.icon size={13} />
               {tab.label}
             </motion.button>
@@ -1051,27 +977,14 @@ function EditProfileModal({ onClose }: { onClose: () => void }) {
 
         <AnimatePresence mode="wait">
           {activeSection === "personal" && (
-            <motion.div
-              key="personal"
-              initial={{ opacity: 0, x: 16 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -16 }}
-              className="space-y-4"
-            >
+            <motion.div key="personal" initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16 }} className="space-y-4">
               <ProfileFormField label="Full Name" field="name" placeholder="Enter your name" required {...fieldProps} />
               <ProfileFormField label="Email Address" field="email" placeholder="you@example.com" type="email" {...fieldProps} />
               <ProfileFormField label="Phone Number" field="phone" placeholder="+91 98765 43210" type="tel" {...fieldProps} />
             </motion.div>
           )}
-
           {activeSection === "academic" && (
-            <motion.div
-              key="academic"
-              initial={{ opacity: 0, x: 16 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -16 }}
-              className="space-y-4"
-            >
+            <motion.div key="academic" initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16 }} className="space-y-4">
               <ProfileFormField label="College Name" field="collegeName" placeholder="e.g. MIT College of Engineering" {...fieldProps} />
               <div className="grid grid-cols-2 gap-3">
                 <ProfileFormField label="Department" field="department" placeholder="e.g. CSE" {...fieldProps} />
@@ -1086,15 +999,8 @@ function EditProfileModal({ onClose }: { onClose: () => void }) {
               <ProfileFormField label="Academic Year" field="academicYear" placeholder="e.g. 2024-2025" {...fieldProps} />
             </motion.div>
           )}
-
           {activeSection === "tutor" && (
-            <motion.div
-              key="tutor"
-              initial={{ opacity: 0, x: 16 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -16 }}
-              className="space-y-4"
-            >
+            <motion.div key="tutor" initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16 }} className="space-y-4">
               <ProfileFormField label="Tutor Name" field="tutorName" placeholder="e.g. Dr. Priya Sharma" {...fieldProps} />
               <ProfileFormField label="Tutor Phone" field="tutorPhone" placeholder="+91 98765 43210" type="tel" {...fieldProps} />
               <ProfileFormField label="Tutor Email" field="tutorEmail" placeholder="tutor@college.edu" type="email" {...fieldProps} />
@@ -1102,12 +1008,8 @@ function EditProfileModal({ onClose }: { onClose: () => void }) {
           )}
         </AnimatePresence>
 
-        <motion.button
-          whileHover={{ scale: 1.02 }}
-          whileTap={{ scale: 0.98 }}
-          type="submit"
-          className="w-full mt-6 py-4 bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-xl font-semibold shadow-lg shadow-purple-500/30"
-        >
+        <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} type="submit"
+          className="w-full mt-6 py-4 bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-xl font-semibold shadow-lg shadow-purple-500/30">
           Save Changes
         </motion.button>
       </form>
@@ -1115,7 +1017,7 @@ function EditProfileModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-// ─── Password helpers (module-level to avoid re-mount on each keystroke) ─────
+// ─── Password helpers ────────────────────────────────────────────────────────
 
 function pwStrength(pw: string): { label: string; color: string; pct: number } {
   if (!pw) return { label: "", color: "", pct: 0 };
@@ -1133,13 +1035,8 @@ function pwStrength(pw: string): { label: string; color: string; pct: number } {
 }
 
 interface PwFieldProps {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  show: boolean;
-  onToggleShow: () => void;
-  placeholder?: string;
-  required?: boolean;
+  label: string; value: string; onChange: (v: string) => void;
+  show: boolean; onToggleShow: () => void; placeholder?: string; required?: boolean;
 }
 
 function PwField({ label, value, onChange, show, onToggleShow, placeholder = "••••••••" }: PwFieldProps) {
@@ -1147,14 +1044,9 @@ function PwField({ label, value, onChange, show, onToggleShow, placeholder = "�
     <div>
       <label className="block text-white/70 mb-1.5 text-xs uppercase tracking-wide">{label}</label>
       <div className="relative">
-        <input
-          type={show ? "text" : "password"}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          required
+        <input type={show ? "text" : "password"} value={value} onChange={(e) => onChange(e.target.value)} required
           className="w-full px-4 py-3 pr-11 rounded-xl glass text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-purple-400/60"
-          placeholder={placeholder}
-        />
+          placeholder={placeholder} />
         <button type="button" onClick={onToggleShow} className="absolute right-3 top-1/2 -translate-y-1/2 text-white/50 hover:text-white">
           <AnimatedIcon icon={show ? EyeOff : Eye} size={18} anim="breathe" />
         </button>
@@ -1163,7 +1055,7 @@ function PwField({ label, value, onChange, show, onToggleShow, placeholder = "�
   );
 }
 
-// ─── Change Password Modal ────────────────────────────────────────────────────
+// ─── Change Password Modal ───────────────────────────────────────────────────
 
 function ChangePasswordModal({ onClose }: { onClose: () => void }) {
   const [currentPassword, setCurrentPassword] = useState("");
@@ -1179,22 +1071,12 @@ function ChangePasswordModal({ onClose }: { onClose: () => void }) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const user = getUser();
-    if (currentPassword !== user.password) {
-      toast.error("Current password is incorrect"); haptics.error(); sounds.playError(); return;
-    }
-    if (newPassword !== confirmPassword) {
-      toast.error("New passwords do not match"); haptics.error(); sounds.playError(); return;
-    }
-    if (newPassword.length < 8) {
-      toast.error("Password must be at least 8 characters"); haptics.error(); sounds.playError(); return;
-    }
-    if (newPassword === currentPassword) {
-      toast.error("New password must differ from current"); haptics.error(); sounds.playError(); return;
-    }
-
+    if (currentPassword !== user.password) { toast.error("Current password is incorrect"); haptics.error(); sounds.playError(); return; }
+    if (newPassword !== confirmPassword) { toast.error("New passwords do not match"); haptics.error(); sounds.playError(); return; }
+    if (newPassword.length < 8) { toast.error("Password must be at least 8 characters"); haptics.error(); sounds.playError(); return; }
+    if (newPassword === currentPassword) { toast.error("New password must differ from current"); haptics.error(); sounds.playError(); return; }
     setIsLoading(true);
     await new Promise(resolve => setTimeout(resolve, 600));
-
     localStorage.setItem("user", JSON.stringify({ ...user, password: newPassword }));
     haptics.success(); sounds.playSuccess();
     setIsLoading(false);
@@ -1235,8 +1117,7 @@ function ChangePasswordModal({ onClose }: { onClose: () => void }) {
           )}
         </div>
         <PwField label="Confirm New Password" value={confirmPassword} onChange={setConfirmPassword} show={showConfirm} onToggleShow={() => setShowConfirm(p => !p)} />
-        <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} type="submit"
-          disabled={isLoading}
+        <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} type="submit" disabled={isLoading}
           className="w-full py-4 bg-white text-purple-600 rounded-xl font-semibold disabled:opacity-70">
           {isLoading ? <LoadingSpinner size="sm" className="text-purple-600" /> : "Change Password"}
         </motion.button>
@@ -1245,7 +1126,7 @@ function ChangePasswordModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-// ─── PIN helpers ──────────────────────────────────────────────────────────────
+// ─── PIN helpers ─────────────────────────────────────────────────────────────
 
 const WEAK_PINS = new Set([
   "0000","1111","2222","3333","4444","5555","6666","7777","8888","9999",
@@ -1263,7 +1144,7 @@ function pinStrength(pin: string): { label: string; color: string } {
   return { label: "Strong", color: "text-green-400" };
 }
 
-// ─── Help Center Modal ────────────────────────────────────────────────────────
+// ─── Help Center Modal ───────────────────────────────────────────────────────
 
 const SHORTCUTS = [
   { key: "H", desc: "Go to Home" },
@@ -1287,7 +1168,6 @@ function HelpCenterModal({ onClose }: { onClose: () => void }) {
   const [tab, setTab] = useState<"shortcuts" | "faq" | "about">("shortcuts");
   return (
     <Modal onClose={onClose} title="Help Center" maxWidth="max-w-lg" zIndex={200}>
-      {/* Tabs */}
       <div className="flex gap-2 mb-5">
         {(["shortcuts", "faq", "about"] as const).map((t) => (
           <motion.button key={t} whileTap={{ scale: 0.95 }} onClick={() => setTab(t)}
@@ -1335,31 +1215,21 @@ function HelpCenterModal({ onClose }: { onClose: () => void }) {
             <p className="text-purple-400 text-xs mt-2">v2.0.0 · Production Build</p>
           </div>
           <div className="glass rounded-2xl p-4 text-left space-y-2">
-            {[
-              "Premium glassmorphism UI",
-              "AI companion + chatbot",
-              "Pattern, PIN, Password & Face login",
-              "Faculty management system",
-              "Real-time timetable engine",
-              "Analytics & PDF reports",
-              "Offline-first with localStorage",
-            ].map((feat) => (
+            {["Premium glassmorphism UI","AI companion + chatbot","Pattern, PIN, Password & Face login","Faculty management system","Real-time timetable engine","Analytics & PDF reports","Offline-first with localStorage"].map((feat) => (
               <div key={feat} className="flex items-center gap-2 text-sm text-white/70">
                 <CheckCircle size={13} className="text-emerald-400 flex-shrink-0" />
                 {feat}
               </div>
             ))}
           </div>
-          <a href="mailto:support@attendx.app" className="block text-purple-400 text-sm hover:text-purple-300 transition-colors">
-            Contact Support →
-          </a>
+          <a href="mailto:support@attendx.app" className="block text-purple-400 text-sm hover:text-purple-300 transition-colors">Contact Support →</a>
         </div>
       )}
     </Modal>
   );
 }
 
-// ─── Pattern Setup Modal ──────────────────────────────────────────────────────
+// ─── Pattern Setup Modal ─────────────────────────────────────────────────────
 
 function PatternSetupModal({ onClose }: { onClose: () => void }) {
   const [done, setDone] = useState(false);
@@ -1375,19 +1245,9 @@ function PatternSetupModal({ onClose }: { onClose: () => void }) {
         </div>
       ) : (
         <div>
-          <PatternLock
-            mode="setup"
-            minDots={4}
-            onComplete={(pattern) => {
-              patternAuth.save(pattern);
-              haptics.success();
-              sounds.playSuccess();
-              toast.success("Pattern saved!");
-              setDone(true);
-              setTimeout(onClose, 1800);
-            }}
-            onError={(msg) => toast.error(msg)}
-          />
+          <PatternLock mode="setup" minDots={4}
+            onComplete={(pattern) => { patternAuth.save(pattern); haptics.success(); sounds.playSuccess(); toast.success("Pattern saved!"); setDone(true); setTimeout(onClose, 1800); }}
+            onError={(msg) => toast.error(msg)} />
           {patternAuth.has() && (
             <motion.button whileTap={{ scale: 0.95 }} onClick={() => { patternAuth.remove(); toast.success("Pattern removed"); onClose(); }}
               className="w-full mt-4 py-3 glass rounded-2xl text-red-400 text-sm font-medium hover:bg-red-500/10 transition-all">
@@ -1400,7 +1260,7 @@ function PatternSetupModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-// ─── Change PIN Modal ─────────────────────────────────────────────────────────
+// ─── Change PIN Modal ────────────────────────────────────────────────────────
 
 function ChangePINModal({ onClose }: { onClose: () => void }) {
   const hasPIN = !!localStorage.getItem("userPin");
@@ -1410,33 +1270,18 @@ function ChangePINModal({ onClose }: { onClose: () => void }) {
   const [success, setSuccess] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const strength = pinStrength(newPIN);
-
   const onlyDigits = (v: string) => /^\d*$/.test(v);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const savedPIN = localStorage.getItem("userPin") || "";
-
-    // Only validate current PIN if user already has a PIN
-    if (hasPIN && currentPIN !== savedPIN) {
-      toast.error("Current PIN is incorrect"); haptics.error(); sounds.playError(); return;
-    }
-    if (newPIN.length !== 4) {
-      toast.error("PIN must be 4 digits"); haptics.error(); sounds.playError(); return;
-    }
-    if (WEAK_PINS.has(newPIN)) {
-      toast.error("PIN is too weak — choose a stronger one"); haptics.error(); sounds.playError(); return;
-    }
-    if (hasPIN && newPIN === currentPIN) {
-      toast.error("New PIN must differ from current PIN"); haptics.error(); sounds.playError(); return;
-    }
-    if (newPIN !== confirmPIN) {
-      toast.error("PINs do not match"); haptics.error(); sounds.playError(); return;
-    }
-
+    if (hasPIN && currentPIN !== savedPIN) { toast.error("Current PIN is incorrect"); haptics.error(); sounds.playError(); return; }
+    if (newPIN.length !== 4) { toast.error("PIN must be 4 digits"); haptics.error(); sounds.playError(); return; }
+    if (WEAK_PINS.has(newPIN)) { toast.error("PIN is too weak — choose a stronger one"); haptics.error(); sounds.playError(); return; }
+    if (hasPIN && newPIN === currentPIN) { toast.error("New PIN must differ from current PIN"); haptics.error(); sounds.playError(); return; }
+    if (newPIN !== confirmPIN) { toast.error("PINs do not match"); haptics.error(); sounds.playError(); return; }
     setIsLoading(true);
     await new Promise(resolve => setTimeout(resolve, 600));
-
     localStorage.setItem("userPin", newPIN);
     haptics.success(); sounds.playSuccess();
     setIsLoading(false);
@@ -1474,9 +1319,7 @@ function ChangePINModal({ onClose }: { onClose: () => void }) {
           <input type="password" inputMode="numeric" maxLength={4} value={newPIN}
             onChange={(e) => onlyDigits(e.target.value) && setNewPIN(e.target.value)} required
             className="w-full px-4 py-3 rounded-xl glass text-white text-center text-2xl tracking-widest placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-purple-400/60" placeholder="••••" />
-          {newPIN.length === 4 && (
-            <p className={`text-xs mt-1 text-center font-semibold ${strength.color}`}>{strength.label}</p>
-          )}
+          {newPIN.length === 4 && <p className={`text-xs mt-1 text-center font-semibold ${strength.color}`}>{strength.label}</p>}
         </div>
         <div>
           <label className="block text-white/70 mb-1.5 text-xs uppercase tracking-wide text-center">Confirm PIN</label>
@@ -1494,7 +1337,7 @@ function ChangePINModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-// ─── Backup Modal ─────────────────────────────────────────────────────────────
+// ─── Backup Modal ────────────────────────────────────────────────────────────
 
 function BackupModal({ onClose }: { onClose: () => void }) {
   const [isLoading, setIsLoading] = useState(false);
@@ -1503,7 +1346,6 @@ function BackupModal({ onClose }: { onClose: () => void }) {
   const handleBackup = async () => {
     setIsLoading(true);
     await new Promise(resolve => setTimeout(resolve, 800));
-
     const backup = storage.createBackup();
     const blob = new Blob([backup], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -1512,12 +1354,10 @@ function BackupModal({ onClose }: { onClose: () => void }) {
     a.download = `attendance_backup_${format(new Date(), "yyyy-MM-dd")}.json`;
     a.click();
     URL.revokeObjectURL(url);
-
     setIsLoading(false);
     setSuccess(true);
     toast.success("Backup created!"); haptics.success(); sounds.playSuccess();
     tts.backupCompleted();
-
     setTimeout(onClose, 1500);
   };
 
@@ -1538,16 +1378,11 @@ function BackupModal({ onClose }: { onClose: () => void }) {
   return (
     <ModalWrapper onClose={onClose} title="Backup Data">
       <div className="text-center py-6">
-        {isLoading ? (
-          <LoadingSpinner message="Creating backup..." size="lg" />
-        ) : (
+        {isLoading ? <LoadingSpinner message="Creating backup..." size="lg" /> : (
           <>
             <AnimatedIcon icon={Download} size={64} iconCls="text-white/50 mx-auto mb-4" anim="bounce" />
-            <p className="text-white/60 mb-6 text-sm leading-relaxed">
-              Create a backup of all your students, attendance records, and settings.
-            </p>
-            <DownloadButton onClick={handleBackup} label="Download Backup" disabled={isLoading}
-              className="w-full justify-center" />
+            <p className="text-white/60 mb-6 text-sm leading-relaxed">Create a backup of all your students, attendance records, and settings.</p>
+            <DownloadButton onClick={handleBackup} label="Download Backup" disabled={isLoading} className="w-full justify-center" />
           </>
         )}
       </div>
@@ -1555,7 +1390,7 @@ function BackupModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-// ─── Restore Modal ────────────────────────────────────────────────────────────
+// ─── Restore Modal ───────────────────────────────────────────────────────────
 
 function RestoreModal({ onClose }: { onClose: () => void }) {
   const [isLoading, setIsLoading] = useState(false);
@@ -1564,22 +1399,16 @@ function RestoreModal({ onClose }: { onClose: () => void }) {
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
     setIsLoading(true);
-
     const reader = new FileReader();
     reader.onload = async (event) => {
       await new Promise(resolve => setTimeout(resolve, 800));
-
       const content = event.target?.result as string;
       if (storage.restoreBackup(content)) {
         setIsLoading(false);
         setSuccess(true);
         toast.success("Backup restored!"); haptics.success(); sounds.playSuccess();
-        setTimeout(() => {
-          onClose();
-          window.location.reload();
-        }, 1500);
+        setTimeout(() => { onClose(); window.location.reload(); }, 1500);
       } else {
         setIsLoading(false);
         toast.error("Failed to restore backup"); haptics.error(); sounds.playError();
@@ -1606,9 +1435,7 @@ function RestoreModal({ onClose }: { onClose: () => void }) {
   return (
     <ModalWrapper onClose={onClose} title="Restore Data">
       <div className="text-center py-6">
-        {isLoading ? (
-          <LoadingSpinner message="Restoring backup..." size="lg" />
-        ) : (
+        {isLoading ? <LoadingSpinner message="Restoring backup..." size="lg" /> : (
           <>
             <AnimatedIcon icon={Upload} size={64} iconCls="text-white/50 mx-auto mb-4" anim="float" />
             <p className="text-white/60 mb-6 text-sm leading-relaxed">Restore your data from a previous backup file.</p>
@@ -1623,7 +1450,7 @@ function RestoreModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-// ─── End Semester Modal ───────────────────────────────────────────────────────
+// ─── End Semester Modal ──────────────────────────────────────────────────────
 
 function EndSemesterModal({ onClose }: { onClose: () => void }) {
   const [confirmed, setConfirmed] = useState(false);
@@ -1653,9 +1480,7 @@ function EndSemesterModal({ onClose }: { onClose: () => void }) {
               </div>
             </div>
             <h3 className="text-white font-bold text-lg mb-2">End This Semester?</h3>
-            <p className="text-white/60 text-sm mb-5 leading-relaxed">
-              This action will archive attendance records and cannot be undone easily.
-            </p>
+            <p className="text-white/60 text-sm mb-5 leading-relaxed">This action will archive attendance records and cannot be undone easily.</p>
             <div className="glass rounded-xl p-4 text-left space-y-2 mb-6 border border-red-500/20">
               <p className="text-xs text-red-400 font-semibold uppercase tracking-widest mb-3">Semester Details</p>
               {[
@@ -1672,13 +1497,9 @@ function EndSemesterModal({ onClose }: { onClose: () => void }) {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <motion.button whileTap={{ scale: 0.97 }} onClick={onClose}
-                className="py-3 glass rounded-xl text-white font-medium border border-white/20 hover:bg-white/10 transition-all">
-                Cancel
-              </motion.button>
+                className="py-3 glass rounded-xl text-white font-medium border border-white/20 hover:bg-white/10 transition-all">Cancel</motion.button>
               <motion.button whileTap={{ scale: 0.97 }} onClick={() => setConfirmed(true)}
-                className="py-3 bg-red-500/20 border border-red-500/50 rounded-xl text-red-400 font-medium hover:bg-red-500/30 transition-all">
-                Continue →
-              </motion.button>
+                className="py-3 bg-red-500/20 border border-red-500/50 rounded-xl text-red-400 font-medium hover:bg-red-500/30 transition-all">Continue →</motion.button>
             </div>
           </motion.div>
         ) : (
@@ -1692,16 +1513,11 @@ function EndSemesterModal({ onClose }: { onClose: () => void }) {
             <p className="text-red-400/80 text-xs mb-6">This action will archive attendance records and cannot be undone easily.</p>
             <div className="grid grid-cols-2 gap-3">
               <motion.button whileTap={{ scale: 0.97 }} onClick={() => setConfirmed(false)}
-                className="py-3 glass rounded-xl text-white font-medium border border-white/20 hover:bg-white/10 transition-all">
-                Cancel
-              </motion.button>
-              <motion.button
-                whileHover={{ scale: 1.02, boxShadow: "0 0 24px rgba(239,68,68,0.5)" }}
-                whileTap={{ scale: 0.97 }}
+                className="py-3 glass rounded-xl text-white font-medium border border-white/20 hover:bg-white/10 transition-all">Cancel</motion.button>
+              <motion.button whileHover={{ scale: 1.02, boxShadow: "0 0 24px rgba(239,68,68,0.5)" }} whileTap={{ scale: 0.97 }}
                 onClick={handleEndSemester}
                 className="py-3 bg-red-600 text-white rounded-xl font-semibold border border-red-400/30 transition-all"
-                style={{ boxShadow: "0 0 16px rgba(239,68,68,0.35)" }}
-              >
+                style={{ boxShadow: "0 0 16px rgba(239,68,68,0.35)" }}>
                 End Semester
               </motion.button>
             </div>
@@ -1712,35 +1528,21 @@ function EndSemesterModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-// ─── Edit Timetable Modal ─────────────────────────────────────────────────────
-
-// ─── Custom Timetable Builder ─────────────────────────────────────────────────
+// ─── Timetable Builder ───────────────────────────────────────────────────────
 
 const DAYS_OF_WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 type Day = typeof DAYS_OF_WEEK[number];
 
 interface CustomTimetable {
-  collegeName:      string;
-  startTime:        string;
-  periodDuration:   number;
-  periodsPerDay:    number;
-  workingDays:      Day[];
-  breakAfterPeriod: number;
-  breakDuration:    number;
-  subjects:         string[];
-  schedule:         Partial<Record<Day, string[]>>;
+  collegeName: string; startTime: string; periodDuration: number;
+  periodsPerDay: number; workingDays: Day[]; breakAfterPeriod: number;
+  breakDuration: number; subjects: string[]; schedule: Partial<Record<Day, string[]>>;
 }
 
 const DEFAULT_TIMETABLE: CustomTimetable = {
-  collegeName:      "",
-  startTime:        "09:00",
-  periodDuration:   60,
-  periodsPerDay:    6,
-  workingDays:      ["Mon", "Tue", "Wed", "Thu", "Fri"],
-  breakAfterPeriod: 3,
-  breakDuration:    15,
-  subjects:         [],
-  schedule:         {},
+  collegeName: "", startTime: "09:00", periodDuration: 60, periodsPerDay: 6,
+  workingDays: ["Mon", "Tue", "Wed", "Thu", "Fri"], breakAfterPeriod: 3,
+  breakDuration: 15, subjects: [], schedule: {},
 };
 
 function loadCustomTimetable(): CustomTimetable {
@@ -1758,9 +1560,9 @@ function addMinutes(time: string, mins: number): string {
 
 function EditTimetableModal({ onClose }: { onClose: () => void }) {
   const [template, setTemplate] = useState<"default" | "custom">("custom");
-  const [data, setData]         = useState<CustomTimetable>(loadCustomTimetable);
+  const [data, setData] = useState<CustomTimetable>(loadCustomTimetable);
   const [subjectInput, setSubjectInput] = useState("");
-  const [saved, setSaved]       = useState(false);
+  const [saved, setSaved] = useState(false);
 
   const set = <K extends keyof CustomTimetable>(key: K, value: CustomTimetable[K]) =>
     setData(prev => ({ ...prev, [key]: value }));
@@ -1777,8 +1579,7 @@ function EditTimetableModal({ onClose }: { onClose: () => void }) {
     setSubjectInput("");
   };
 
-  const removeSubject = (s: string) =>
-    set("subjects", data.subjects.filter(x => x !== s));
+  const removeSubject = (s: string) => set("subjects", data.subjects.filter(x => x !== s));
 
   const setDaySubject = (day: Day, period: number, subject: string) => {
     const prev = data.schedule[day] ?? Array(data.periodsPerDay).fill("");
@@ -1790,13 +1591,11 @@ function EditTimetableModal({ onClose }: { onClose: () => void }) {
   const handleSave = () => {
     localStorage.setItem("custom_timetable", JSON.stringify(data));
     setSaved(true);
-    haptics.success();
-    sounds.playSuccess();
+    haptics.success(); sounds.playSuccess();
     toast.success("Custom timetable saved!");
     setTimeout(() => setSaved(false), 2000);
   };
 
-  // Generate period times for preview
   const periodTimes: string[] = [];
   let cursor = data.startTime;
   for (let i = 0; i < data.periodsPerDay; i++) {
@@ -1810,28 +1609,12 @@ function EditTimetableModal({ onClose }: { onClose: () => void }) {
 
   return (
     <BottomSheet isOpen onClose={onClose} title="Timetable Builder" size="xl" zIndex={220}>
-
-      {/* Template selector */}
       <div className="grid grid-cols-2 gap-3 mb-5">
         {(["default", "custom"] as const).map(t => (
-          <motion.button
-            key={t}
-            whileTap={{ scale: 0.97 }}
-            onClick={() => setTemplate(t)}
-            className={`relative p-4 rounded-2xl text-left transition-all overflow-hidden ${
-              template === t
-                ? "border-2 border-purple-500/70"
-                : "glass border border-white/10"
-            }`}
-            style={template === t ? { boxShadow: "0 0 20px rgba(167,139,250,0.3)" } : {}}
-          >
-            {template === t && (
-              <motion.div
-                layoutId="template-glow"
-                className="absolute inset-0 rounded-2xl pointer-events-none"
-                style={{ background: "rgba(167,139,250,0.08)" }}
-              />
-            )}
+          <motion.button key={t} whileTap={{ scale: 0.97 }} onClick={() => setTemplate(t)}
+            className={`relative p-4 rounded-2xl text-left transition-all overflow-hidden ${template === t ? "border-2 border-purple-500/70" : "glass border border-white/10"}`}
+            style={template === t ? { boxShadow: "0 0 20px rgba(167,139,250,0.3)" } : {}}>
+            {template === t && <motion.div layoutId="template-glow" className="absolute inset-0 rounded-2xl pointer-events-none" style={{ background: "rgba(167,139,250,0.08)" }} />}
             <span className="text-lg mb-1 block">{t === "default" ? "🔒" : "✏️"}</span>
             <p className="text-white font-semibold text-sm">{t === "default" ? "Default Template" : "My College"}</p>
             <p className="text-white/45 text-xs mt-0.5">{t === "default" ? "Read only" : "Fully customizable"}</p>
@@ -1839,22 +1622,13 @@ function EditTimetableModal({ onClose }: { onClose: () => void }) {
         ))}
       </div>
 
-      {/* Default template — read only preview */}
       {template === "default" && (
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-3">
           <div className="glass rounded-2xl p-4">
             <p className="text-white/50 text-xs mb-3 uppercase tracking-widest">Standard College Schedule</p>
-            {["08:40–09:30 Period 1", "09:30–10:20 Period 2", "10:20–10:40 Break",
-              "10:40–11:30 Period 3", "11:30–12:20 Period 4", "12:20–13:25 Lunch",
-              "13:25–14:10 Period 5", "14:10–14:55 Period 6", "14:55–15:10 Break",
-              "15:10–15:55 Period 7", "15:55–16:40 Period 8"].map((row, i) => (
-              <motion.div key={i} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: i * 0.04 }}
-                className={`flex items-center gap-3 py-2 px-3 rounded-xl mb-1 ${
-                  row.includes("Break") || row.includes("Lunch")
-                    ? "bg-amber-500/10 text-amber-400/80"
-                    : "bg-white/5 text-white/80"
-                } text-sm`}>
+            {["08:40–09:30 Period 1","09:30–10:20 Period 2","10:20–10:40 Break","10:40–11:30 Period 3","11:30–12:20 Period 4","12:20–13:25 Lunch","13:25–14:10 Period 5","14:10–14:55 Period 6","14:55–15:10 Break","15:10–15:55 Period 7","15:55–16:40 Period 8"].map((row, i) => (
+              <motion.div key={i} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.04 }}
+                className={`flex items-center gap-3 py-2 px-3 rounded-xl mb-1 ${row.includes("Break") || row.includes("Lunch") ? "bg-amber-500/10 text-amber-400/80" : "bg-white/5 text-white/80"} text-sm`}>
                 {row}
               </motion.div>
             ))}
@@ -1863,90 +1637,60 @@ function EditTimetableModal({ onClose }: { onClose: () => void }) {
         </motion.div>
       )}
 
-      {/* Custom template editor */}
       {template === "custom" && (
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-5">
-
-          {/* College name */}
           <div>
             <label className={labelCls}>College Name</label>
-            <input value={data.collegeName} onChange={e => set("collegeName", e.target.value)}
-              className={inputCls} placeholder="e.g. Sri Venkateswara College" />
+            <input value={data.collegeName} onChange={e => set("collegeName", e.target.value)} className={inputCls} placeholder="e.g. Sri Venkateswara College" />
           </div>
-
-          {/* Start time + period duration */}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>Start Time</label>
-              <input type="time" value={data.startTime} onChange={e => set("startTime", e.target.value)}
-                className={inputCls} />
+              <input type="time" value={data.startTime} onChange={e => set("startTime", e.target.value)} className={inputCls} />
             </div>
             <div>
               <label className={labelCls}>Period Duration</label>
               <div className="space-y-1.5">
-                <input type="range" min={30} max={90} step={5} value={data.periodDuration}
-                  onChange={e => set("periodDuration", Number(e.target.value))}
-                  className="w-full accent-purple-500" />
+                <input type="range" min={30} max={90} step={5} value={data.periodDuration} onChange={e => set("periodDuration", Number(e.target.value))} className="w-full accent-purple-500" />
                 <p className="text-purple-400 text-xs text-right">{data.periodDuration} min</p>
               </div>
             </div>
           </div>
-
-          {/* Periods per day */}
           <div>
             <label className={labelCls}>Periods Per Day: {data.periodsPerDay}</label>
-            <input type="range" min={1} max={10} value={data.periodsPerDay}
-              onChange={e => set("periodsPerDay", Number(e.target.value))}
-              className="w-full accent-purple-500" />
+            <input type="range" min={1} max={10} value={data.periodsPerDay} onChange={e => set("periodsPerDay", Number(e.target.value))} className="w-full accent-purple-500" />
           </div>
-
-          {/* Working days */}
           <div>
             <label className={labelCls}>Working Days</label>
             <div className="flex flex-wrap gap-2">
               {DAYS_OF_WEEK.map(day => (
                 <motion.button key={day} whileTap={{ scale: 0.9 }} onClick={() => toggleDay(day)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                    data.workingDays.includes(day)
-                      ? "bg-purple-500/35 text-purple-300 border border-purple-500/50"
-                      : "glass text-white/50"
-                  }`}>
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${data.workingDays.includes(day) ? "bg-purple-500/35 text-purple-300 border border-purple-500/50" : "glass text-white/50"}`}>
                   {day}
                 </motion.button>
               ))}
             </div>
           </div>
-
-          {/* Break settings */}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>Break After Period</label>
-              <input type="number" min={1} max={data.periodsPerDay} value={data.breakAfterPeriod}
-                onChange={e => set("breakAfterPeriod", Number(e.target.value))}
-                className={inputCls} />
+              <input type="number" min={1} max={data.periodsPerDay} value={data.breakAfterPeriod} onChange={e => set("breakAfterPeriod", Number(e.target.value))} className={inputCls} />
             </div>
             <div>
               <label className={labelCls}>Break Duration</label>
               <div className="space-y-1.5">
-                <input type="range" min={5} max={60} step={5} value={data.breakDuration}
-                  onChange={e => set("breakDuration", Number(e.target.value))}
-                  className="w-full accent-purple-500" />
+                <input type="range" min={5} max={60} step={5} value={data.breakDuration} onChange={e => set("breakDuration", Number(e.target.value))} className="w-full accent-purple-500" />
                 <p className="text-purple-400 text-xs text-right">{data.breakDuration} min</p>
               </div>
             </div>
           </div>
-
-          {/* Subjects */}
           <div>
             <label className={labelCls}>Subjects</label>
             <div className="flex gap-2 mb-2">
               <input value={subjectInput} onChange={e => setSubjectInput(e.target.value)}
                 onKeyDown={e => e.key === "Enter" && (e.preventDefault(), addSubject())}
                 className={`${inputCls} flex-1`} placeholder="Type subject & press Enter" />
-              <motion.button whileTap={{ scale: 0.9 }} onClick={addSubject}
-                className="px-3 bg-purple-600 text-white rounded-xl text-sm font-semibold">
-                +
-              </motion.button>
+              <motion.button whileTap={{ scale: 0.9 }} onClick={addSubject} className="px-3 bg-purple-600 text-white rounded-xl text-sm font-semibold">+</motion.button>
             </div>
             {data.subjects.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
@@ -1954,16 +1698,13 @@ function EditTimetableModal({ onClose }: { onClose: () => void }) {
                   <motion.span key={s} layout initial={{ scale: 0 }} animate={{ scale: 1 }}
                     className="flex items-center gap-1 px-2.5 py-1 bg-purple-500/20 text-purple-300 text-xs rounded-lg">
                     {s}
-                    <button onClick={() => removeSubject(s)} className="hover:text-red-400 transition-colors">
-                      <X size={10} />
-                    </button>
+                    <button onClick={() => removeSubject(s)} className="hover:text-red-400 transition-colors"><X size={10} /></button>
                   </motion.span>
                 ))}
               </div>
             )}
           </div>
 
-          {/* Per-day schedule */}
           {data.workingDays.length > 0 && data.subjects.length > 0 && (
             <div>
               <label className={labelCls}>Weekly Schedule</label>
@@ -1973,15 +1714,11 @@ function EditTimetableModal({ onClose }: { onClose: () => void }) {
                     <p className="text-white/60 text-xs font-semibold mb-2">{day}</p>
                     <div className="grid grid-cols-2 gap-1.5">
                       {Array.from({ length: data.periodsPerDay }, (_, pi) => (
-                        <select key={pi}
-                          value={(data.schedule[day] ?? [])[pi] ?? ""}
+                        <select key={pi} value={(data.schedule[day] ?? [])[pi] ?? ""}
                           onChange={e => setDaySubject(day, pi, e.target.value)}
-                          className="px-2 py-1.5 rounded-lg glass text-white text-xs focus:outline-none focus:ring-1 focus:ring-purple-400/50"
-                        >
+                          className="px-2 py-1.5 rounded-lg glass text-white text-xs focus:outline-none focus:ring-1 focus:ring-purple-400/50">
                           <option value="" className="bg-gray-900">P{pi + 1} — Free</option>
-                          {data.subjects.map(s => (
-                            <option key={s} value={s} className="bg-gray-900">{s}</option>
-                          ))}
+                          {data.subjects.map(s => <option key={s} value={s} className="bg-gray-900">{s}</option>)}
                         </select>
                       ))}
                     </div>
@@ -1991,44 +1728,28 @@ function EditTimetableModal({ onClose }: { onClose: () => void }) {
             </div>
           )}
 
-          {/* Timetable preview */}
           {periodTimes.length > 0 && (
             <div>
               <label className={labelCls}>Preview</label>
               <div className="glass rounded-2xl overflow-hidden">
-                {periodTimes.map((time, i) => {
-                  const isBreak = i + 1 === data.breakAfterPeriod;
-                  return (
-                    <motion.div key={i} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: i * 0.03 }}
-                      className="flex items-center gap-3 px-4 py-2.5 border-b border-white/5 last:border-0">
-                      <span className="text-white/40 text-xs font-mono w-20 flex-shrink-0">{time}</span>
-                      <span className="text-white/70 text-xs">Period {i + 1}</span>
-                      {isBreak && (
-                        <span className="ml-auto text-amber-400/70 text-xs">→ Break {data.breakDuration}m</span>
-                      )}
-                    </motion.div>
-                  );
-                })}
+                {periodTimes.map((time, i) => (
+                  <motion.div key={i} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.03 }}
+                    className="flex items-center gap-3 px-4 py-2.5 border-b border-white/5 last:border-0">
+                    <span className="text-white/40 text-xs font-mono w-20 flex-shrink-0">{time}</span>
+                    <span className="text-white/70 text-xs">Period {i + 1}</span>
+                    {i + 1 === data.breakAfterPeriod && <span className="ml-auto text-amber-400/70 text-xs">→ Break {data.breakDuration}m</span>}
+                  </motion.div>
+                ))}
               </div>
             </div>
           )}
 
-          {/* Save button */}
-          <motion.button
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.97 }}
-            onClick={handleSave}
+          <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }} onClick={handleSave}
             className="w-full py-4 rounded-2xl font-semibold text-white transition-all relative overflow-hidden"
             style={{
-              background: saved
-                ? "linear-gradient(135deg,#10b981,#34d399)"
-                : "linear-gradient(135deg,#a78bfa,#f472b6)",
-              boxShadow: saved
-                ? "0 4px 20px rgba(16,185,129,0.4)"
-                : "0 4px 20px rgba(167,139,250,0.4)",
-            }}
-          >
+              background: saved ? "linear-gradient(135deg,#10b981,#34d399)" : "linear-gradient(135deg,#a78bfa,#f472b6)",
+              boxShadow: saved ? "0 4px 20px rgba(16,185,129,0.4)" : "0 4px 20px rgba(167,139,250,0.4)",
+            }}>
             {saved ? "✓ Saved!" : "Save Timetable"}
           </motion.button>
         </motion.div>
@@ -2037,135 +1758,57 @@ function EditTimetableModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-// ─── TTS Settings Modal ───────────────────────────────────────────────────────
+// ─── TTS Settings Modal ──────────────────────────────────────────────────────
 
 function TTSSettingsModal({ onClose }: { onClose: () => void }) {
   const [volume, setVolume] = useState(tts.getVolumeValue() * 100);
   const [rate, setRate] = useState(tts.getRateValue());
   const [voiceType, setVoiceType] = useState<'male' | 'female'>(tts.getVoiceTypeValue());
 
-  const handleVolumeChange = (value: number) => {
-    setVolume(value);
-    tts.setVolume(value / 100);
-  };
-
-  const handleRateChange = (value: number) => {
-    setRate(value);
-    tts.setRate(value);
-  };
-
-  const handleVoiceTypeChange = (type: 'male' | 'female') => {
-    setVoiceType(type);
-    tts.setVoiceType(type);
-  };
-
-  const handleTest = () => {
-    tts.speak("This is a test of the voice alert system.");
-    haptics.light();
-  };
-
   return (
     <ModalWrapper onClose={onClose} title="Voice Alert Settings">
       <div className="space-y-6">
-        {/* Volume Control */}
         <div>
           <div className="flex items-center justify-between mb-3">
             <label className="text-white/70 text-sm font-medium">Volume</label>
             <span className="text-white font-bold">{Math.round(volume)}%</span>
           </div>
-          <div className="relative">
-            <input
-              type="range"
-              min="0"
-              max="100"
-              value={volume}
-              onChange={(e) => handleVolumeChange(Number(e.target.value))}
-              className="w-full h-2 bg-white/10 rounded-full appearance-none cursor-pointer slider"
-              style={{
-                background: `linear-gradient(to right, rgb(139, 92, 246) 0%, rgb(139, 92, 246) ${volume}%, rgba(255, 255, 255, 0.1) ${volume}%, rgba(255, 255, 255, 0.1) 100%)`
-              }}
-            />
-          </div>
+          <input type="range" min="0" max="100" value={volume}
+            onChange={(e) => { setVolume(Number(e.target.value)); tts.setVolume(Number(e.target.value) / 100); }}
+            className="w-full h-2 bg-white/10 rounded-full appearance-none cursor-pointer"
+            style={{ background: `linear-gradient(to right, rgb(139,92,246) 0%, rgb(139,92,246) ${volume}%, rgba(255,255,255,0.1) ${volume}%, rgba(255,255,255,0.1) 100%)` }} />
         </div>
-
-        {/* Speed Control */}
         <div>
           <div className="flex items-center justify-between mb-3">
             <label className="text-white/70 text-sm font-medium">Speech Speed</label>
             <span className="text-white font-bold">{rate.toFixed(1)}x</span>
           </div>
-          <div className="relative">
-            <input
-              type="range"
-              min="0.5"
-              max="2"
-              step="0.1"
-              value={rate}
-              onChange={(e) => handleRateChange(Number(e.target.value))}
-              className="w-full h-2 bg-white/10 rounded-full appearance-none cursor-pointer slider"
-              style={{
-                background: `linear-gradient(to right, rgb(139, 92, 246) 0%, rgb(139, 92, 246) ${((rate - 0.5) / 1.5) * 100}%, rgba(255, 255, 255, 0.1) ${((rate - 0.5) / 1.5) * 100}%, rgba(255, 255, 255, 0.1) 100%)`
-              }}
-            />
-          </div>
-          <div className="flex justify-between text-xs text-white/40 mt-1">
-            <span>Slower</span>
-            <span>Faster</span>
-          </div>
+          <input type="range" min="0.5" max="2" step="0.1" value={rate}
+            onChange={(e) => { setRate(Number(e.target.value)); tts.setRate(Number(e.target.value)); }}
+            className="w-full h-2 bg-white/10 rounded-full appearance-none cursor-pointer"
+            style={{ background: `linear-gradient(to right, rgb(139,92,246) 0%, rgb(139,92,246) ${((rate - 0.5) / 1.5) * 100}%, rgba(255,255,255,0.1) ${((rate - 0.5) / 1.5) * 100}%, rgba(255,255,255,0.1) 100%)` }} />
+          <div className="flex justify-between text-xs text-white/40 mt-1"><span>Slower</span><span>Faster</span></div>
         </div>
-
-        {/* Voice Type Selection */}
         <div>
           <label className="text-white/70 text-sm font-medium mb-3 block">Voice Type</label>
           <div className="grid grid-cols-2 gap-3">
-            <motion.button
-              whileTap={{ scale: 0.97 }}
-              onClick={() => handleVoiceTypeChange('female')}
-              className={`py-3 rounded-xl font-medium transition-all ${
-                voiceType === 'female'
-                  ? 'bg-purple-600 text-white shadow-lg'
-                  : 'glass text-white/70 hover:bg-white/10'
-              }`}
-            >
-              Female
-            </motion.button>
-            <motion.button
-              whileTap={{ scale: 0.97 }}
-              onClick={() => handleVoiceTypeChange('male')}
-              className={`py-3 rounded-xl font-medium transition-all ${
-                voiceType === 'male'
-                  ? 'bg-purple-600 text-white shadow-lg'
-                  : 'glass text-white/70 hover:bg-white/10'
-              }`}
-            >
-              Male
-            </motion.button>
+            {(["female", "male"] as const).map(type => (
+              <motion.button key={type} whileTap={{ scale: 0.97 }} onClick={() => { setVoiceType(type); tts.setVoiceType(type); }}
+                className={`py-3 rounded-xl font-medium transition-all capitalize ${voiceType === type ? "bg-purple-600 text-white shadow-lg" : "glass text-white/70 hover:bg-white/10"}`}>
+                {type}
+              </motion.button>
+            ))}
           </div>
         </div>
-
-        {/* Test Button */}
-        <motion.button
-          whileHover={{ scale: 1.02 }}
-          whileTap={{ scale: 0.98 }}
-          onClick={handleTest}
-          className="w-full py-3 glass rounded-xl text-white font-medium hover:bg-white/20 transition-all flex items-center justify-center gap-2"
-        >
+        <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
+          onClick={() => { tts.speak("This is a test of the voice alert system."); haptics.light(); }}
+          className="w-full py-3 glass rounded-xl text-white font-medium hover:bg-white/20 transition-all flex items-center justify-center gap-2">
           <AnimatedIcon icon={Volume2} size={18} anim="signal" />
           Test Voice
         </motion.button>
-
-        {/* Save Button */}
-        <motion.button
-          whileHover={{ scale: 1.02 }}
-          whileTap={{ scale: 0.98 }}
-          onClick={() => {
-            toast.success("Voice settings saved!");
-            haptics.success();
-            sounds.playSuccess();
-            onClose();
-          }}
-          className="w-full py-4 bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-xl font-semibold shadow-lg shadow-purple-500/30"
-        >
+        <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
+          onClick={() => { toast.success("Voice settings saved!"); haptics.success(); sounds.playSuccess(); onClose(); }}
+          className="w-full py-4 bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-xl font-semibold shadow-lg shadow-purple-500/30">
           Save Settings
         </motion.button>
       </div>
@@ -2173,9 +1816,8 @@ function TTSSettingsModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-// ─── App Share Button + Sheet ─────────────────────────────────────────────────
+// ─── App Share Button ────────────────────────────────────────────────────────
 
-// ↓ Replace this with your actual Vercel deployment URL
 const APP_URL   = "https://attendx-nova.vercel.app/";
 const APP_NAME  = "AttendX";
 const SHARE_MSG = `Check out AttendX — a smart attendance manager for class representatives!`;
@@ -2188,7 +1830,7 @@ const PLATFORMS = [
   { name: "LinkedIn",  emoji: "💼", color: "#0077B5", url: `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(APP_URL)}` },
   { name: "Gmail",     emoji: "📧", color: "#EA4335", url: `mailto:?subject=${encodeURIComponent(APP_NAME)}&body=${encodeURIComponent(SHARE_MSG + " " + APP_URL)}` },
   { name: "Threads",   emoji: "🧵", color: "#888",    url: `https://www.threads.net/intent/post?text=${encodeURIComponent(SHARE_MSG + " " + APP_URL)}` },
-  { name: "Instagram", emoji: "📸", color: "#E1306C", url: null },  // copy link only
+  { name: "Instagram", emoji: "📸", color: "#E1306C", url: null },
   { name: "Copy Link", emoji: "🔗", color: "#a78bfa", url: null },
 ] as const;
 
@@ -2209,90 +1851,39 @@ function AppShareButton() {
 
   return (
     <>
-      {/* Floating particles background */}
-      <motion.div
-        ref={btnRef}
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.27 }}
-        className="relative"
-      >
-        {/* Animated gradient border */}
-        <div
-          className="absolute inset-0 rounded-3xl pointer-events-none"
-          style={{
-            padding: "1.5px",
-            background: "linear-gradient(135deg,#a78bfa,#f472b6,#38bdf8,#a78bfa)",
-            backgroundSize: "300% 300%",
-            animation: "borderFlow 3s linear infinite",
-            mask: "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
-            maskComposite: "exclude",
-            WebkitMask: "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
-            WebkitMaskComposite: "xor",
-            borderRadius: "1.5rem",
-          }}
-        />
-
-        {/* Breathing glow */}
-        <motion.div
-          className="absolute inset-0 rounded-3xl pointer-events-none"
-          animate={{ opacity: [0.3, 0.7, 0.3] }}
-          transition={{ duration: 2.5, repeat: Infinity, ease: "easeInOut" }}
-          style={{ background: "radial-gradient(circle at 50% 50%, rgba(167,139,250,0.25) 0%, transparent 70%)", filter: "blur(8px)" }}
-        />
-
-        <motion.button
-          onClick={handleShare}
-          whileHover={{ scale: 1.02, boxShadow: "0 0 40px rgba(167,139,250,0.5)" }}
-          whileTap={{ scale: 0.97 }}
+      <motion.div ref={btnRef} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.27 }} className="relative">
+        <div className="absolute inset-0 rounded-3xl pointer-events-none"
+          style={{ padding: "1.5px", background: "linear-gradient(135deg,#a78bfa,#f472b6,#38bdf8,#a78bfa)", backgroundSize: "300% 300%", animation: "borderFlow 3s linear infinite", mask: "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)", maskComposite: "exclude", WebkitMask: "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)", WebkitMaskComposite: "xor", borderRadius: "1.5rem" }} />
+        <motion.div className="absolute inset-0 rounded-3xl pointer-events-none" animate={{ opacity: [0.3, 0.7, 0.3] }} transition={{ duration: 2.5, repeat: Infinity, ease: "easeInOut" }}
+          style={{ background: "radial-gradient(circle at 50% 50%, rgba(167,139,250,0.25) 0%, transparent 70%)", filter: "blur(8px)" }} />
+        <motion.button onClick={handleShare} whileHover={{ scale: 1.02, boxShadow: "0 0 40px rgba(167,139,250,0.5)" }} whileTap={{ scale: 0.97 }}
           className="relative w-full rounded-3xl p-5 flex items-center gap-4 text-left overflow-hidden"
-          style={{
-            background: "linear-gradient(135deg,rgba(139,92,246,0.25),rgba(244,114,182,0.15))",
-            backdropFilter: "blur(16px)",
-          }}
-        >
-          {/* Floating ambient particles */}
+          style={{ background: "linear-gradient(135deg,rgba(139,92,246,0.25),rgba(244,114,182,0.15))", backdropFilter: "blur(16px)" }}>
           {[...Array(5)].map((_, i) => (
-            <motion.div key={i}
-              className="absolute w-1.5 h-1.5 rounded-full pointer-events-none"
+            <motion.div key={i} className="absolute w-1.5 h-1.5 rounded-full pointer-events-none"
               style={{ left: `${15 + i * 18}%`, top: `${20 + (i % 3) * 25}%`, background: i % 2 === 0 ? "#a78bfa" : "#f472b6", opacity: 0.4 }}
               animate={{ y: [0, -10, 0], opacity: [0.3, 0.7, 0.3] }}
-              transition={{ duration: 2 + i * 0.5, repeat: Infinity, delay: i * 0.3, ease: "easeInOut" }}
-            />
+              transition={{ duration: 2 + i * 0.5, repeat: Infinity, delay: i * 0.3, ease: "easeInOut" }} />
           ))}
-
-          <motion.div
-            className="w-12 h-12 rounded-2xl flex items-center justify-center flex-shrink-0"
-            style={{ background: "linear-gradient(135deg,#a78bfa,#f472b6)", boxShadow: "0 4px 16px rgba(167,139,250,0.4)" }}
-            whileHover={{ rotate: 10 }}
-          >
+          <motion.div className="w-12 h-12 rounded-2xl flex items-center justify-center flex-shrink-0"
+            style={{ background: "linear-gradient(135deg,#a78bfa,#f472b6)", boxShadow: "0 4px 16px rgba(167,139,250,0.4)" }} whileHover={{ rotate: 10 }}>
             <Share2 size={22} className="text-white" />
           </motion.div>
-
           <div className="flex-1 min-w-0">
             <p className="text-white font-bold text-base">Share AttendX</p>
             <p className="text-white/55 text-sm">Invite your classmates</p>
           </div>
-
-          <motion.div
-            animate={{ x: [0, 4, 0] }}
-            transition={{ duration: 1.2, repeat: Infinity, ease: "easeInOut" }}
-            className="text-white/40 text-xl"
-          >
-            →
-          </motion.div>
+          <motion.div animate={{ x: [0, 4, 0] }} transition={{ duration: 1.2, repeat: Infinity, ease: "easeInOut" }} className="text-white/40 text-xl">→</motion.div>
         </motion.button>
       </motion.div>
-
-      {/* Share Sheet */}
       <AppShareSheet isOpen={sheetOpen} onClose={() => setSheetOpen(false)} />
     </>
   );
 }
 
 function AppShareSheet({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
-  const [copied, setCopied]   = useState(false);
-  const [qrDone, setQrDone]   = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [qrDone, setQrDone] = useState(false);
 
   const copyLink = async () => {
     try {
@@ -2301,18 +1892,16 @@ function AppShareSheet({ isOpen, onClose }: { isOpen: boolean; onClose: () => vo
       haptics.success(); sounds.playSuccess();
       toast.success("Link copied to clipboard!");
       setTimeout(() => setCopied(false), 3000);
-    } catch {
-      toast.error("Failed to copy link");
-    }
+    } catch { toast.error("Failed to copy link"); }
   };
 
   const downloadQR = () => {
     const svg = document.getElementById("share-qr-svg");
     if (!svg) return;
     const svgData = new XMLSerializer().serializeToString(svg);
-    const blob    = new Blob([svgData], { type: "image/svg+xml" });
-    const url     = URL.createObjectURL(blob);
-    const a       = document.createElement("a");
+    const blob = new Blob([svgData], { type: "image/svg+xml" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
     a.href = url; a.download = "attendx-qr.svg"; a.click();
     URL.revokeObjectURL(url);
     setQrDone(true);
@@ -2322,74 +1911,39 @@ function AppShareSheet({ isOpen, onClose }: { isOpen: boolean; onClose: () => vo
 
   const openPlatform = (url: string | null, name: string) => {
     haptics.light(); sounds.playClick();
-    if (!url || name === "Copy Link" || name === "Instagram") {
-      copyLink();
-    } else {
-      window.open(url, "_blank", "noopener,noreferrer");
-    }
+    if (!url || name === "Copy Link" || name === "Instagram") copyLink();
+    else window.open(url, "_blank", "noopener,noreferrer");
   };
 
   return (
     <BottomSheet isOpen={isOpen} onClose={onClose} title="Share AttendX 🚀" size="xl" zIndex={220}>
       <p className="text-white/50 text-sm text-center mb-5">Help your classmates discover AttendX</p>
-
-      {/* App URL card */}
       <div className="glass-strong rounded-2xl p-4 flex items-center gap-3 mb-5">
         <div className="flex-1 min-w-0">
           <p className="text-white/40 text-xs mb-0.5">App URL</p>
           <p className="text-white text-sm font-mono truncate">{APP_URL}</p>
         </div>
-        <motion.button
-          whileTap={{ scale: 0.9 }}
-          onClick={copyLink}
-          className={`flex-shrink-0 px-4 py-2 rounded-xl text-sm font-semibold transition-all ${
-            copied ? "bg-emerald-500/25 text-emerald-300 border border-emerald-500/40" : "glass text-white hover:bg-white/15"
-          }`}
-        >
+        <motion.button whileTap={{ scale: 0.9 }} onClick={copyLink}
+          className={`flex-shrink-0 px-4 py-2 rounded-xl text-sm font-semibold transition-all ${copied ? "bg-emerald-500/25 text-emerald-300 border border-emerald-500/40" : "glass text-white hover:bg-white/15"}`}>
           {copied ? "✓ Copied!" : "Copy"}
         </motion.button>
       </div>
-
-      {/* QR Code */}
       <div className="glass-strong rounded-2xl p-5 flex flex-col items-center gap-4 mb-5">
         <p className="text-white/50 text-xs uppercase tracking-widest">Scan to open</p>
         <div className="rounded-2xl overflow-hidden bg-white p-3">
-          <QRCodeSVG
-            id="share-qr-svg"
-            value={APP_URL}
-            size={160}
-            fgColor="#7c3aed"
-            bgColor="#ffffff"
-            level="M"
-          />
+          <QRCodeSVG id="share-qr-svg" value={APP_URL} size={160} fgColor="#7c3aed" bgColor="#ffffff" level="M" />
         </div>
-        <DownloadButton
-          onClick={downloadQR}
-          label={qrDone ? "Downloaded!" : "Download QR"}
-          className="text-sm"
-        />
+        <DownloadButton onClick={downloadQR} label={qrDone ? "Downloaded!" : "Download QR"} className="text-sm" />
       </div>
-
-      {/* Platform grid */}
       <div className="grid grid-cols-3 gap-3">
         {PLATFORMS.map((p, i) => (
-          <motion.button
-            key={p.name}
-            initial={{ opacity: 0, scale: 0.7, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
+          <motion.button key={p.name}
+            initial={{ opacity: 0, scale: 0.7, y: 10 }} animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={{ delay: i * 0.05, type: "spring", stiffness: 380, damping: 22 }}
-            whileHover={{ scale: 1.1, boxShadow: `0 0 16px ${p.color}60` }}
-            whileTap={{ scale: 0.9 }}
+            whileHover={{ scale: 1.1, boxShadow: `0 0 16px ${p.color}60` }} whileTap={{ scale: 0.9 }}
             onClick={() => openPlatform(p.url, p.name)}
-            className="flex flex-col items-center gap-2 p-3 rounded-2xl glass hover:bg-white/10 transition-all"
-          >
-            <motion.span
-              className="text-2xl"
-              whileTap={{ rotate: 360 }}
-              transition={{ duration: 0.4 }}
-            >
-              {p.emoji}
-            </motion.span>
+            className="flex flex-col items-center gap-2 p-3 rounded-2xl glass hover:bg-white/10 transition-all">
+            <motion.span className="text-2xl" whileTap={{ rotate: 360 }} transition={{ duration: 0.4 }}>{p.emoji}</motion.span>
             <span className="text-white/70 text-xs font-medium text-center leading-tight">{p.name}</span>
           </motion.button>
         ))}
@@ -2398,7 +1952,7 @@ function AppShareSheet({ isOpen, onClose }: { isOpen: boolean; onClose: () => vo
   );
 }
 
-// ─── Creator Card ─────────────────────────────────────────────────────────────
+// ─── Creator Card ────────────────────────────────────────────────────────────
 
 const APP_VERSION = "0.0.85";
 const GITHUB_URL = "https://github.com/boobesh3112";
@@ -2417,32 +1971,22 @@ function CreatorCard({ animMode }: { animMode: AnimationMode }) {
       cancelAnimationFrame(rafRef.current);
       return;
     }
-
     const speed = animMode === "high" ? 80 : 40;
-
     let last = performance.now();
     const loop = (now: number) => {
-      const delta = now - last;
-      last = now;
+      const delta = now - last; last = now;
       angleRef.current = (angleRef.current + speed * (delta / 1000)) % 360;
-      if (spinnerRef.current) {
-        spinnerRef.current.style.transform = `rotate(${angleRef.current}deg)`;
-      }
-      if (borderRef.current) {
-        borderRef.current.style.opacity = animMode === "balanced" ? "0.55" : "0.85";
-      }
+      if (spinnerRef.current) spinnerRef.current.style.transform = `rotate(${angleRef.current}deg)`;
+      if (borderRef.current) borderRef.current.style.opacity = animMode === "balanced" ? "0.55" : "0.85";
       rafRef.current = requestAnimationFrame(loop);
     };
     rafRef.current = requestAnimationFrame(loop);
-
     return () => cancelAnimationFrame(rafRef.current);
   }, [animMode]);
 
   const copyLink = () => {
     navigator.clipboard.writeText(GITHUB_URL).then(() => {
-      setCopied(true);
-      haptics.light();
-      sounds.playClick();
+      setCopied(true); haptics.light(); sounds.playClick();
       toast.success("GitHub link copied!");
       setTimeout(() => setCopied(false), 2000);
     });
@@ -2450,41 +1994,18 @@ function CreatorCard({ animMode }: { animMode: AnimationMode }) {
 
   const copyVersion = () => {
     navigator.clipboard.writeText(APP_VERSION).then(() => {
-      haptics.light();
-      sounds.playClick();
+      haptics.light(); sounds.playClick();
       toast.success(`Version ${APP_VERSION} copied!`);
     });
   };
 
   return (
     <div ref={cardRef} className="relative rounded-2xl overflow-hidden">
-      {/* Animated gradient border */}
-      <div
-        ref={borderRef}
-        aria-hidden="true"
-        style={{
-          position: "absolute", inset: 0, borderRadius: "1rem", padding: "1.5px",
-          pointerEvents: "none", zIndex: 1, overflow: "hidden", opacity: 0,
-          WebkitMask: "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
-          WebkitMaskComposite: "xor", maskComposite: "exclude",
-          transition: "opacity 0.4s",
-        }}
-      >
-        <div
-          ref={spinnerRef}
-          style={{
-            position: "absolute", left: "-50%", top: "-50%", width: "200%", height: "200%",
-            background: `conic-gradient(from 0deg,
-              transparent 0%, transparent 20%,
-              rgba(147,51,234,0.6) 35%, rgba(168,85,247,0.9) 45%,
-              rgba(236,72,153,1) 50%,
-              rgba(168,85,247,0.9) 55%, rgba(147,51,234,0.6) 65%,
-              transparent 80%, transparent 100%)`,
-            willChange: "transform",
-          }}
-        />
+      <div ref={borderRef} aria-hidden="true"
+        style={{ position: "absolute", inset: 0, borderRadius: "1rem", padding: "1.5px", pointerEvents: "none", zIndex: 1, overflow: "hidden", opacity: 0, WebkitMask: "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)", WebkitMaskComposite: "xor", maskComposite: "exclude", transition: "opacity 0.4s" }}>
+        <div ref={spinnerRef}
+          style={{ position: "absolute", left: "-50%", top: "-50%", width: "200%", height: "200%", background: `conic-gradient(from 0deg, transparent 0%, transparent 20%, rgba(147,51,234,0.6) 35%, rgba(168,85,247,0.9) 45%, rgba(236,72,153,1) 50%, rgba(168,85,247,0.9) 55%, rgba(147,51,234,0.6) 65%, transparent 80%, transparent 100%)`, willChange: "transform" }} />
       </div>
-
       <div className="glass-strong rounded-2xl p-5 relative z-10">
         <div className="flex items-center gap-3 mb-4">
           <div className="w-10 h-10 bg-gradient-to-br from-purple-500 to-pink-500 rounded-xl flex items-center justify-center flex-shrink-0">
@@ -2495,7 +2016,6 @@ function CreatorCard({ animMode }: { animMode: AnimationMode }) {
             <p className="text-white/50 text-xs">ClassRep Attendance Manager</p>
           </div>
         </div>
-
         <div className="space-y-2 text-sm mb-4">
           <div className="flex justify-between items-center">
             <span className="text-white/60">Creator</span>
@@ -2504,8 +2024,7 @@ function CreatorCard({ animMode }: { animMode: AnimationMode }) {
           <div className="flex justify-between items-center">
             <span className="text-white/60">Version</span>
             <motion.button whileTap={{ scale: 0.95 }} onClick={copyVersion} className="text-purple-400 font-mono font-semibold flex items-center gap-1.5 hover:text-purple-300">
-              v{APP_VERSION}
-              <Copy size={12} />
+              v{APP_VERSION}<Copy size={12} />
             </motion.button>
           </div>
           <div className="flex justify-between items-center">
@@ -2513,27 +2032,18 @@ function CreatorCard({ animMode }: { animMode: AnimationMode }) {
             <span className="text-white/70 text-xs font-mono truncate max-w-[140px]">boobesh3112</span>
           </div>
         </div>
-
         <div className="flex gap-2">
-          <motion.a
-            href={GITHUB_URL} target="_blank" rel="noopener noreferrer"
-            whileTap={{ scale: 0.96 }}
+          <motion.a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" whileTap={{ scale: 0.96 }}
             onClick={() => { sounds.playClick(); haptics.light(); }}
-            className="flex-1 py-2.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-sm font-medium flex items-center justify-center gap-2 transition-all"
-          >
+            className="flex-1 py-2.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-sm font-medium flex items-center justify-center gap-2 transition-all">
             <ExternalLink size={14} /> Open GitHub
           </motion.a>
-          <motion.button
-            whileTap={{ scale: 0.96 }}
-            onClick={copyLink}
-            className="flex-1 py-2.5 glass hover:bg-white/20 text-white/80 rounded-xl text-sm font-medium flex items-center justify-center gap-2 transition-all"
-          >
+          <motion.button whileTap={{ scale: 0.96 }} onClick={copyLink}
+            className="flex-1 py-2.5 glass hover:bg-white/20 text-white/80 rounded-xl text-sm font-medium flex items-center justify-center gap-2 transition-all">
             <AnimatedIcon icon={copied ? CheckCircle : Copy} size={14} iconCls={copied ? "text-green-400" : ""} anim={copied ? "pulse" : "breathe"} />
             {copied ? "Copied!" : "Copy Link"}
           </motion.button>
         </div>
-
-        {/* ── Social media swipeable cards ── */}
         <div className="mt-5 -mx-1">
           <SocialCards />
         </div>
