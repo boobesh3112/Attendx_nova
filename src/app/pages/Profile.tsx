@@ -2012,8 +2012,8 @@ function CreatorCard({ animMode }: { animMode: AnimationMode }) {
             <AnimatedIcon icon={Sparkles} size={18} iconCls="text-white" anim="pulse" />
           </div>
           <div>
-            <p className="text-white font-semibold">Built with ❤️</p>
-            <p className="text-white/50 text-xs">ClassRep Attendance Manager</p>
+            <p className="text-white font-semibold">Built with Passion..❤️</p>
+            <p className="text-white/50 text-xs">AttendX - ClassRep Attendance Manager</p>
           </div>
         </div>
         <div className="space-y-2 text-sm mb-4">
