@@ -10,6 +10,7 @@ import { CustomCursor } from "./components/CustomCursor";
 import { TopScrollBar } from "./components/TopScrollBar";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { PostLoginIntroProvider } from "./context/PostLoginIntroContext";
+import { UndoSnackbarProvider } from "./components/UndoSnackbar";
 import { seedDemoData } from "./utils/seedData";
 import { themeManager } from "./utils/theme";
 import { notificationManager } from "./utils/notifications";
@@ -34,6 +35,7 @@ export default function App() {
 
   return (
     <ErrorBoundary>
+    <UndoSnackbarProvider>
     <PostLoginIntroProvider>
       {/* Global background - stays mounted, never recreated */}
       <GlobalBackground />
@@ -68,6 +70,7 @@ export default function App() {
       {/* Top scroll progress bar — 3px gradient line fills as user scrolls */}
       <TopScrollBar />
     </PostLoginIntroProvider>
+    </UndoSnackbarProvider>
     </ErrorBoundary>
   );
 }
