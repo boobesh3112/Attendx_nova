@@ -7,7 +7,17 @@ import { effectiveAnimLevel } from "./utils/animationMode";
 import { Splash }       from "./pages/Splash";
 import { SignUp }        from "./pages/SignUp";
 import { Login }         from "./pages/Login";
-import { InitialSetup }  from "./pages/InitialSetup";
+// InitialSetup removed — setup is now integrated into SignUp.tsx multi-step wizard
+import { useEffect } from "react";
+import { useNavigate as useNavSetup } from "react-router";
+function SetupRedirect() {
+  const nav = useNavSetup();
+  useEffect(() => {
+    const done = localStorage.getItem("setupComplete");
+    nav(done === "true" ? "/app" : "/signup", { replace: true });
+  }, [nav]);
+  return null;
+}
 import { NotFound }      from "./pages/NotFound";
 import { RequireAuth }   from "./components/RequireAuth";
 import { MainLayout }    from "./layouts/MainLayout";  // eager — tiny, always needed
@@ -82,7 +92,8 @@ export const router = createHashRouter([
   { path: "/",       Component: Splash       },
   { path: "/signup", Component: SignUp       },
   { path: "/login",  Component: Login        },
-  { path: "/setup",  Component: InitialSetup },
+  // /setup now redirects to /signup — setup is integrated into the wizard
+  { path: "/setup",  Component: SetupRedirect },
 
   // Protected — RequireAuth checks localStorage synchronously and redirects
   {
