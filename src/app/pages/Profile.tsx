@@ -920,8 +920,7 @@ function EditProfileModal({ onClose }: { onClose: () => void }) {
       toast.success("Profile updated!");
       haptics.success();
       sounds.playSuccess();
-      onClose();
-      window.location.reload();
+      onClose(); // closes modal; parent re-reads from localStorage on next render
     } catch (err) {
       // Storage full — save without photo to protect other data
       toast.error("Storage full! Saving without photo. Try a smaller image.");
@@ -933,8 +932,7 @@ function EditProfileModal({ onClose }: { onClose: () => void }) {
         toast.success("Profile saved (without photo).");
         haptics.success();
         onClose();
-        window.location.reload();
-      } catch {
+              } catch {
         toast.error("Could not save. Please clear some app data first.");
         haptics.error();
       }
@@ -1419,7 +1417,7 @@ function RestoreModal({ onClose }: { onClose: () => void }) {
         setIsLoading(false);
         setSuccess(true);
         toast.success("Backup restored!"); haptics.success(); sounds.playSuccess();
-        setTimeout(() => { onClose(); window.location.reload(); }, 1500);
+        setTimeout(() => { onClose(); }, 1500);
       } else {
         setIsLoading(false);
         toast.error("Failed to restore backup"); haptics.error(); sounds.playError();
@@ -1475,7 +1473,7 @@ function EndSemesterModal({ onClose }: { onClose: () => void }) {
     localStorage.setItem("students", JSON.stringify([]));
     localStorage.setItem("attendanceRecords", JSON.stringify({}));
     toast.success("Semester ended! Data archived."); haptics.success(); sounds.playSuccess();
-    onClose(); window.location.reload();
+    onClose();
   };
 
   return (
