@@ -31,6 +31,10 @@ import { LiveAttendanceCounter, CurrentPeriodProgress } from "../components/Live
 import { CurrentClassCard } from "../components/CurrentClassCard";
 import { DayProgressBar } from "../components/DayProgressBar";
 import { NetworkStatusWidget } from "../components/NetworkStatusWidget";
+import { DonutChart } from "../components/DonutChart";
+import { AmbientStatusRing } from "../components/AmbientStatusRing";
+import { GyroscopeBackground } from "../components/GyroscopeBackground";
+import { StreakTracker } from "../components/StreakTracker";
 import { timetableEngine } from "../utils/timetable";
 import { storage } from "../utils/storage";
 import { sounds } from "../utils/sounds";
@@ -201,6 +205,9 @@ export function Home() {
 
   return (
     <div className="min-h-screen p-4 space-y-6 pb-24">
+      {/* Gyroscope specular highlight (AMOLED high mode only) */}
+      <GyroscopeBackground />
+
       {/* Top Actions */}
       <motion.div
         initial={{ opacity: 0, y: -20 }}
@@ -264,14 +271,16 @@ export function Home() {
       >
         <div className="absolute top-0 right-0 w-40 h-40 bg-white/10 rounded-full blur-3xl pointer-events-none" />
         <div className="relative z-10 flex items-start gap-4">
-          {/* Avatar */}
-          {avatarPhoto ? (
-            <img src={avatarPhoto} alt="avatar" className="w-14 h-14 rounded-full object-cover ring-2 ring-white/20 flex-shrink-0" />
-          ) : (
-            <div className="w-14 h-14 bg-gradient-to-br from-purple-500 to-pink-500 rounded-full flex items-center justify-center text-white text-xl font-bold ring-2 ring-white/20 flex-shrink-0">
-              {avatarLetter}
-            </div>
-          )}
+          {/* Avatar with ambient status ring */}
+          <AmbientStatusRing status={isOnline ? "synced" : "offline"} size={56}>
+            {avatarPhoto ? (
+              <img src={avatarPhoto} alt="avatar" className="w-14 h-14 rounded-full object-cover flex-shrink-0" />
+            ) : (
+              <div className="w-14 h-14 bg-gradient-to-br from-purple-500 to-pink-500 rounded-full flex items-center justify-center text-white text-xl font-bold flex-shrink-0">
+                {avatarLetter}
+              </div>
+            )}
+          </AmbientStatusRing>
           <div>
             <h2 className="text-2xl font-bold text-white mb-0.5">{getGreeting()}</h2>
             <p className="text-white/80 text-base mb-3">{user.name || "Class Representative"}</p>
@@ -455,6 +464,53 @@ export function Home() {
           </motion.div>
         )}
       </motion.div>
+
+      {/* Streak Tracker */}
+      <StreakTracker />
+
+      {/* Today's Attendance Distribution — Donut Chart */}
+      {todayRecords.length > 0 && (
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.15 }}
+          className="glass-strong rounded-2xl p-6"
+        >
+          <h3 className="text-lg font-semibold text-white mb-4">Today&apos;s Distribution</h3>
+          <DonutChart
+            slices={[
+              {
+                label: "Present", value: present,
+                color: "#4ade80",
+                gradient: ["#4ade80", "#06b6d4"],
+              },
+              {
+                label: "Absent", value: absent,
+                color: "#f87171",
+                gradient: ["#f87171", "#fb923c"],
+              },
+              {
+                label: "On Duty",
+                value: todayRecords.filter((r: any) => r.status === "onduty").length,
+                color: "#60a5fa",
+                gradient: ["#60a5fa", "#a78bfa"],
+              },
+              {
+                label: "Leave",
+                value: todayRecords.filter((r: any) => r.status === "leave").length,
+                color: "#fbbf24",
+                gradient: ["#fbbf24", "#f59e0b"],
+              },
+            ]}
+            centerLabel="Marked"
+            centerValue={todayRecords.length}
+            centerUnit=""
+            size={180}
+            thickness={24}
+            delay={200}
+          />
+        </motion.div>
+      )}
 
       {/* Charts */}
       <motion.div
