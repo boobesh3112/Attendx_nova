@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { CheckCircle, XCircle, Briefcase, Coffee, MoreHorizontal, Save, Lock, Unlock, MessageCircle, AlertCircle, BookOpen, Clock, User } from "lucide-react";
 import { AnimatedIcon } from "../components/AnimatedIcon";
@@ -9,6 +9,7 @@ import { sounds } from "../utils/sounds";
 import { timetableEngine } from "../utils/timetable";
 import { format } from "date-fns";
 import { pushNotifications } from "../utils/pushNotifications";
+import { SuccessCheckmark } from "../components/SuccessCheckmark";
 
 type AttendanceStatus = "present" | "absent" | "onduty" | "leave" | "other";
 
@@ -21,6 +22,7 @@ export function Mark() {
   const [students, setStudents] = useState<any[]>([]);
   const [attendance, setAttendance] = useState<{ [key: string]: AttendanceStatus }>({});
   const [isLocked, setIsLocked] = useState(false);
+  const [showSaveSuccess, setShowSaveSuccess] = useState(false);
   const today = useMemo(() => format(new Date(), "yyyy-MM-dd"), []);
 
   useEffect(() => {
@@ -110,6 +112,7 @@ export function Mark() {
     haptics.success();
     sounds.playSuccess();
     toast.success("Attendance saved and locked successfully!");
+    setShowSaveSuccess(true);
 
     // Push notification: daily summary
     const presentCount = records.filter(r => r.status === "present" || r.status === "onduty").length;
@@ -251,6 +254,13 @@ export function Mark() {
 
   return (
     <div className="min-h-screen p-4 space-y-6 pb-32">
+      {/* Save success checkmark */}
+      <SuccessCheckmark
+        show={showSaveSuccess}
+        onDone={() => setShowSaveSuccess(false)}
+        message="Attendance Saved!"
+      />
+
       {/* Header */}
       <motion.div
         initial={{ opacity: 0, y: -20 }}
