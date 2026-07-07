@@ -20,12 +20,12 @@ export function Splash() {
   const [stage, setStage] = useState<Stage>("checking");
 
   useEffect(() => {
-    const isAuthenticated = localStorage.getItem("user");
+    const isAuthenticated = localStorage.getItem("session");
     const hasCompletedSetup = localStorage.getItem("setupComplete");
 
     if (isAuthenticated) {
       // Returning authenticated users skip all tracks
-      navigate(hasCompletedSetup ? "/app" : "/setup", { replace: true });
+      navigate(hasCompletedSetup ? "/app" : "/signup", { replace: true });
     } else {
       setStage("track1");
     }
