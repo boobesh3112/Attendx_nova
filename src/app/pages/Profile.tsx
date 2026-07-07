@@ -5,7 +5,7 @@ import {
   Upload, Volume2, VolumeX, Vibrate, Edit, Eye, EyeOff, X,
   CheckCircle, Archive, Clock, Camera, AlertTriangle, User,
   Phone, GraduationCap, BookOpen, Scan, Zap, Copy, ExternalLink,
-  Sparkles, Timer, HelpCircle, Star, Pin, Heart, Bell, BellOff, Fingerprint, Share2,
+  Sparkles, Timer, HelpCircle, Star, Pin, Heart, Bell, BellOff, Fingerprint, Share2, HardDrive,
 } from "lucide-react";
 import { AnimatedIcon } from "../components/AnimatedIcon";
 import { toast } from "sonner";
@@ -35,6 +35,8 @@ import {
 import { Modal } from "../components/Modal";
 import { BottomSheet } from "../components/BottomSheet";
 import { SocialCards } from "../components/SocialCards";
+import { StorageUsage } from "../components/StorageUsage";
+import { SuccessCheckmark } from "../components/SuccessCheckmark";
 import { DownloadButton, UploadButton, ShareButton } from "../components/AnimatedAction";
 import { Tooltip } from "../components/Tooltip";
 import { QRCodeSVG } from "qrcode.react";
@@ -587,6 +589,15 @@ export function Profile() {
         </div>
         <SettingCard icon={Upload} title="Restore Data" description="Restore from a previous backup" onClick={() => openSheet("restore", dataRef)} />
         <SettingCard icon={Archive} title="End Semester" description="Archive current semester data" onClick={() => openSheet("endSemester", dataRef)} danger />
+
+        {/* Storage Usage */}
+        <div className="glass-strong rounded-2xl p-4">
+          <div className="flex items-center gap-2 mb-4">
+            <HardDrive size={18} className="text-white/70" />
+            <p className="text-white font-medium">Storage Usage</p>
+          </div>
+          <StorageUsage />
+        </div>
       </motion.div>
 
       {/* Animation Mode */}
