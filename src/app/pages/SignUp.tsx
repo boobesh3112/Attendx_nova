@@ -11,9 +11,10 @@ import { themeSystem } from "../utils/themeSystem";
 import { haptics } from "../utils/haptics";
 import { sounds } from "../utils/sounds";
 import { animationMode } from "../utils/animationMode";
+import { SECURITY_QUESTIONS, hashSecurityAnswer } from "../components/ForgotPasswordModal";
 import { IntroExperience } from "../components/IntroExperience";
 
-// ─── Types ───────────────────────────────────────────────────────────────────
+// --- Types -------------------------------------------------------------------
 
 interface FormData {
   // Step 2
@@ -21,12 +22,22 @@ interface FormData {
   email: string;
   department: string;
   className: string;
+  collegeName: string;
+  branch: string;
+  semester: string;
+  section: string;
+  tutorName: string;
+  tutorPhone: string;
   year: string;
   // Step 3
   password: string;
   confirmPassword: string;
   pin: string;
   pinSkipped: boolean;
+  securityQuestion: string;
+  securityAnswer: string;
+  // Step 3.5 — Timetable
+  timetableChoice: "default" | "skip" | "";
   // Step 4
   companion: CompanionType;
   animationQuality: "off" | "balanced" | "high";
@@ -39,32 +50,44 @@ const INITIAL_DATA: FormData = {
   department: "",
   className: "",
   year: "",
+  collegeName: "",
+  branch: "",
+  semester: "",
+  section: "",
+  tutorName: "",
+  tutorPhone: "",
   password: "",
   confirmPassword: "",
   pin: "",
   pinSkipped: false,
+  securityQuestion: "",
+  securityAnswer: "",
+  timetableChoice: "",
   companion: "male",
   animationQuality: "high",
   theme: "dark",
 };
 
 const STEPS = [
-  { id: 1, label: "Welcome" },
-  { id: 2, label: "Details" },
-  { id: 3, label: "Security" },
-  { id: 4, label: "Preferences" },
-  { id: 5, label: "Review" },
-  { id: 6, label: "Done" },
+  { id: 1, label: "Welcome"    },
+  { id: 2, label: "Academic"   },
+  { id: 3, label: "Security"   },
+  { id: 4, label: "Timetable"  },
+  { id: 5, label: "Preferences"},
+  { id: 6, label: "Review"     },
+  { id: 7, label: "Done"       },
 ];
+const TOTAL_STEPS = 7;
 
-const YEARS = ["1st Year", "2nd Year", "3rd Year", "4th Year", "5th Year"];
+const YEARS     = ["1st Year", "2nd Year", "3rd Year", "4th Year",];
+const SEMESTERS = ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"];
 const THEMES = [
   { id: "dark", label: "Dark", icon: "🌙" },
   { id: "light", label: "Light", icon: "☀️" },
   { id: "amoled", label: "AMOLED", icon: "⚫" },
 ] as const;
 
-// ─── Password utilities ───────────────────────────────────────────────────────
+// --- Password utilities -------------------------------------------------------
 
 function getPasswordStrength(password: string) {
   const reqs = {
@@ -80,28 +103,33 @@ function getPasswordStrength(password: string) {
   return { label: "Strong", color: "bg-emerald-500", width: "100%", score: 3, reqs };
 }
 
-// ─── Stepper Progress Bar ─────────────────────────────────────────────────────
+// --- Stepper Progress Bar -----------------------------------------------------
 
 function StepperProgress({ current, total }: { current: number; total: number }) {
   return (
-    <div className="flex items-center justify-center gap-0 mb-8">
+    <div className="w-full px-1 mb-6 overflow-x-hidden">
+      <div className="flex items-center justify-between w-full">
       {STEPS.map((step, i) => {
         const done = current > step.id;
         const active = current === step.id;
+        // Responsive: use tiny circles on narrow screens
+        const circleSize = total > 6 ? 26 : 32; // px
         return (
-          <div key={step.id} className="flex items-center">
+          <div key={step.id} className="flex items-center min-w-0" style={{ flex: i < STEPS.length - 1 ? "1 1 auto" : "0 0 auto" }}>
             {/* Step circle */}
-            <div className="relative flex flex-col items-center">
+            <div className="relative flex flex-col items-center flex-shrink-0">
               <motion.div
                 animate={{
-                  scale: active ? 1.15 : 1,
+                  scale: active ? 1.12 : 1,
                   boxShadow: active
-                    ? "0 0 0 4px rgba(167,139,250,0.25), 0 0 20px rgba(167,139,250,0.4)"
+                    ? "0 0 0 3px rgba(167,139,250,0.25), 0 0 14px rgba(167,139,250,0.4)"
                     : "none",
                 }}
                 transition={{ duration: 0.35, ease: "easeOut" }}
-                className="relative w-9 h-9 rounded-full flex items-center justify-center transition-colors duration-300"
+                className="relative rounded-full flex items-center justify-center transition-colors duration-300"
                 style={{
+                  width: circleSize,
+                  height: circleSize,
                   background: done
                     ? "linear-gradient(135deg, #a78bfa, #f472b6)"
                     : active
@@ -139,21 +167,23 @@ function StepperProgress({ current, total }: { current: number; total: number })
                 </AnimatePresence>
               </motion.div>
 
-              {/* Label */}
-              <span
-                className="absolute -bottom-5 text-[10px] whitespace-nowrap transition-colors duration-300"
-                style={{
-                  color: active ? "rgba(167,139,250,0.9)" : done ? "rgba(255,255,255,0.5)" : "rgba(255,255,255,0.25)",
-                  fontWeight: active ? 600 : 400,
-                }}
-              >
-                {step.label}
-              </span>
+              {/* Label — hidden when there are many steps to avoid overflow */}
+              {total <= 6 && (
+                <span
+                  className="absolute -bottom-5 text-[9px] whitespace-nowrap transition-colors duration-300"
+                  style={{
+                    color: active ? "rgba(167,139,250,0.9)" : done ? "rgba(255,255,255,0.5)" : "rgba(255,255,255,0.25)",
+                    fontWeight: active ? 600 : 400,
+                  }}
+                >
+                  {step.label}
+                </span>
+              )}
             </div>
 
-            {/* Connector line */}
+            {/* Connector line — flex-1 so it fills remaining space */}
             {i < STEPS.length - 1 && (
-              <div className="relative w-8 h-0.5 mx-0.5 overflow-hidden rounded-full bg-white/10">
+              <div className="relative flex-1 h-0.5 mx-0.5 overflow-hidden rounded-full bg-white/10" style={{ minWidth: 4 }}>
                 <motion.div
                   className="absolute inset-y-0 left-0 rounded-full"
                   animate={{ width: done ? "100%" : "0%" }}
@@ -167,11 +197,12 @@ function StepperProgress({ current, total }: { current: number; total: number })
           </div>
         );
       })}
+      </div>
     </div>
   );
 }
 
-// ─── Input Field ─────────────────────────────────────────────────────────────
+// --- Input Field -------------------------------------------------------------
 
 function Field({
   label,
@@ -276,7 +307,7 @@ function SelectInput({
   );
 }
 
-// ─── PIN Input ────────────────────────────────────────────────────────────────
+// --- PIN Input ----------------------------------------------------------------
 
 function PinInput({
   value,
@@ -341,7 +372,7 @@ function PinInput({
   );
 }
 
-// ─── Companion Option ─────────────────────────────────────────────────────────
+// --- Companion Option ---------------------------------------------------------
 
 function CompanionOption({
   id,
@@ -388,7 +419,7 @@ function CompanionOption({
   );
 }
 
-// ─── Step Content Components ─────────────────────────────────────────────────
+// --- Step Content Components -------------------------------------------------
 
 function StepWelcome({ name }: { name?: string }) {
   return (
@@ -420,37 +451,154 @@ function StepWelcome({ name }: { name?: string }) {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.35 }}
-          className="text-white/60 leading-relaxed max-w-xs mx-auto"
-          style={{ fontSize: "0.95rem" }}
+          className="text-white/60 leading-relaxed"
         >
-          Let's set up your ClassRep account in just a few quick steps. Your dashboard awaits.
+          Let's get you set up with your new account. We'll ask a few questions to personalize your experience.
         </motion.p>
       </div>
+    </motion.div>
+  );
+}
 
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.5 }}
-        className="flex flex-col gap-2 max-w-xs mx-auto"
-      >
+function StepDetails({
+  data,
+  onChange,
+}: {
+  data: FormData;
+  onChange: (k: keyof FormData, v: string) => void;
+}) {}
+
+// Default 8-period timetable template
+const DEFAULT_TIMETABLE_TEMPLATE = {
+  periods: [
+    { period: "1", start: "08:40", end: "09:30" },
+    { period: "2", start: "09:30", end: "10:20" },
+    { period: "Break", start: "10:20", end: "10:40" },
+    { period: "3", start: "10:40", end: "11:30" },
+    { period: "4", start: "11:30", end: "12:20" },
+    { period: "Lunch", start: "12:20", end: "13:25" },
+    { period: "5", start: "13:25", end: "14:10" },
+    { period: "6", start: "14:10", end: "14:55" },
+    { period: "Break", start: "14:55", end: "15:10" },
+    { period: "7", start: "15:10", end: "15:55" },
+    { period: "8", start: "15:55", end: "16:40" },
+  ],
+};
+
+// Step 3.5 — Timetable (inserted between Security and Preferences)
+function StepTimetable({
+  data,
+  onChange,
+}: {
+  data: FormData;
+  onChange: (k: keyof FormData, v: string) => void;
+}) {
+  const selected = data.timetableChoice;
+
+  const choose = (choice: "default" | "skip") => {
+    onChange("timetableChoice", choice);
+    if (choice === "default") {
+      localStorage.setItem("custom_timetable", JSON.stringify(DEFAULT_TIMETABLE_TEMPLATE));
+    }
+  };
+
+  return (
+    <motion.div className="space-y-5" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+      <p className="text-white/55 text-sm text-center leading-relaxed">
+        Set up your default class schedule — you can customise it anytime in Profile → Timetable.
+      </p>
+
+      <div className="grid grid-cols-1 gap-3">
         {[
-          { icon: "👤", text: "Personal details" },
-          { icon: "🔐", text: "Security setup" },
-          { icon: "🎨", text: "Your preferences" },
-        ].map((item, i) => (
-          <motion.div
-            key={i}
-            initial={{ opacity: 0, x: -12 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 0.5 + i * 0.1 }}
-            className="flex items-center gap-3 px-4 py-2.5 rounded-xl text-left"
-            style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.07)" }}
+          {
+            id: "default" as const,
+            emoji: "📅",
+            title: "Use Default Template",
+            desc: "Standard 8-period college schedule\\n(08:40 – 16:40 with breaks)",
+          },
+          {
+            id: "skip" as const,
+            emoji: "⏭️",
+            title: "Skip for Now",
+            desc: "Set up later in Profile → Timetable",
+          },
+        ].map((opt) => (
+          <motion.button
+            key={opt.id}
+            type="button"
+            whileTap={{ scale: 0.97 }}
+            onClick={() => choose(opt.id)}
+            className="relative text-left p-4 rounded-2xl transition-all focus:outline-none"
+            style={{
+              background: selected === opt.id
+                ? "rgba(167,139,250,0.15)"
+                : "rgba(255,255,255,0.04)",
+              border: selected === opt.id
+                ? "1.5px solid rgba(167,139,250,0.6)"
+                : "1.5px solid rgba(255,255,255,0.08)",
+              boxShadow: selected === opt.id
+                ? "0 0 20px rgba(167,139,250,0.25)"
+                : "none",
+            }}
           >
-            <span className="text-lg">{item.icon}</span>
-            <span className="text-white/70 text-sm">{item.text}</span>
-          </motion.div>
+            {selected === opt.id && (
+              <motion.div
+                layoutId="timetable-glow"
+                className="absolute inset-0 rounded-2xl pointer-events-none"
+                style={{ background: "rgba(167,139,250,0.06)" }}
+              />
+            )}
+            <div className="flex items-start gap-3 relative z-10">
+              <span className="text-2xl mt-0.5">{opt.emoji}</span>
+              <div>
+                <p className="text-white font-semibold text-sm">{opt.title}</p>
+                <p className="text-white/45 text-xs mt-0.5 whitespace-pre-line">{opt.desc}</p>
+              </div>
+              {selected === opt.id && (
+                <motion.div
+                  initial={{ scale: 0 }} animate={{ scale: 1 }}
+                  className="ml-auto w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0"
+                  style={{ background: "linear-gradient(135deg,#a78bfa,#f472b6)" }}
+                >
+                  <Check size={12} className="text-white" strokeWidth={3} />
+                </motion.div>
+              )}
+            </div>
+          </motion.button>
         ))}
-      </motion.div>
+      </div>
+
+      {selected === "default" && (
+        <motion.div
+          initial={{ opacity: 0, height: 0 }}
+          animate={{ opacity: 1, height: "auto" }}
+          className="rounded-xl overflow-hidden"
+          style={{ border: "1px solid rgba(255,255,255,0.07)" }}
+        >
+          <div className="px-4 py-2 bg-white/5">
+            <p className="text-white/50 text-xs font-semibold uppercase tracking-widest">Preview</p>
+          </div>
+          {DEFAULT_TIMETABLE_TEMPLATE.periods.slice(0, 6).map((p, i) => (
+            <motion.div
+              key={i}
+              initial={{ opacity: 0, x: -8 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: i * 0.04 }}
+              className={`flex items-center gap-3 px-4 py-2 text-xs border-t border-white/5 ${
+                p.period === "Break" || p.period === "Lunch"
+                  ? "text-amber-400/70 bg-amber-500/5"
+                  : "text-white/65"
+              }`}
+            >
+              <span className="w-12 flex-shrink-0 font-mono">{p.start}</span>
+              <span>{p.period === "Break" || p.period === "Lunch" ? `— ${p.period} —` : `Period ${p.period}`}</span>
+            </motion.div>
+          ))}
+          <div className="px-4 py-1.5 text-white/30 text-xs text-center">
+            +{DEFAULT_TIMETABLE_TEMPLATE.periods.length - 6} more entries…
+          </div>
+        </motion.div>
+      )}
     </motion.div>
   );
 }
@@ -464,16 +612,16 @@ function StepDetails({
 }) {
   return (
     <div className="space-y-4">
-      <Field label="Full Name" icon={User} delay={0.05}>
+      <Field label="Full Name *" icon={User} delay={0.05}>
         <TextInput
           value={data.name}
           onChange={(v) => onChange("name", v)}
-          placeholder="Enter your full name"
+          placeholder="Your full name"
           required
         />
       </Field>
 
-      <Field label="Email Address" icon={Mail} delay={0.1}>
+      <Field label="Email Address *" icon={Mail} delay={0.1}>
         <TextInput
           value={data.email}
           onChange={(v) => onChange("email", v)}
@@ -483,34 +631,52 @@ function StepDetails({
         />
       </Field>
 
-      <Field label="Department" icon={Building2} delay={0.15}>
-        <TextInput
-          value={data.department}
-          onChange={(v) => onChange("department", v)}
-          placeholder="e.g. Computer Science"
-          required
-        />
+      <Field label="College Name *" icon={Building2} delay={0.05}>
+        <TextInput value={data.collegeName} onChange={(v) => onChange("collegeName", v)}
+          placeholder="e.g. ABC College of Engineering" required />
+      </Field>
+
+      <Field label="Department *" icon={BookOpen} delay={0.1}>
+        <TextInput value={data.department} onChange={(v) => onChange("department", v)}
+          placeholder="e.g. Computer Science" required />
+      </Field>
+
+      <Field label="Branch" icon={GraduationCap} delay={0.12}>
+        <TextInput value={data.branch} onChange={(v) => onChange("branch", v)}
+          placeholder="e.g. AI & ML" />
       </Field>
 
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Class" icon={BookOpen} delay={0.2}>
-          <TextInput
-            value={data.className}
-            onChange={(v) => onChange("className", v)}
-            placeholder="e.g. CS-A"
-            required
-          />
+        <Field label="Semester" icon={GraduationCap} delay={0.14}>
+          <SelectInput value={data.semester} onChange={(v) => onChange("semester", v)}
+            options={SEMESTERS} placeholder="Semester" />
         </Field>
-
-        <Field label="Year" icon={GraduationCap} delay={0.25}>
-          <SelectInput
-            value={data.year}
-            onChange={(v) => onChange("year", v)}
-            options={YEARS}
-            placeholder="Select year"
-          />
+        <Field label="Year" icon={GraduationCap} delay={0.16}>
+          <SelectInput value={data.year} onChange={(v) => onChange("year", v)}
+            options={YEARS} placeholder="Select year" />
         </Field>
       </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Section" icon={BookOpen} delay={0.18}>
+          <TextInput value={data.section} onChange={(v) => onChange("section", v)}
+            placeholder="e.g. A" />
+        </Field>
+        <Field label="Class Name" icon={BookOpen} delay={0.2}>
+          <TextInput value={data.className} onChange={(v) => onChange("className", v)}
+            placeholder="e.g. CS-AI-3A" />
+        </Field>
+      </div>
+
+      <Field label="Class Tutor Name" icon={User} delay={0.22}>
+        <TextInput value={data.tutorName} onChange={(v) => onChange("tutorName", v)}
+          placeholder="Enter tutor name" />
+      </Field>
+
+      <Field label="Tutor Phone" icon={User} delay={0.24}>
+        <TextInput value={data.tutorPhone} onChange={(v) => onChange("tutorPhone", v)}
+          placeholder="Enter phone number" type="tel" />
+      </Field>
     </div>
   );
 }
@@ -527,6 +693,20 @@ function StepSecurity({
   const strength = getPasswordStrength(data.password);
   const passwordsMatch = data.password === data.confirmPassword && data.confirmPassword !== "";
   const pinValidation = data.pin.length === 4 ? validatePin(data.pin) : null;
+
+  // From v2: Security Questions
+  const SECURITY_QUESTIONS = [
+    "What was your childhood nickname?",
+    "What is the name of your first pet?",
+    "What is your mother's maiden name?",
+    "What was the make and model of your first car?",
+    "What is your favorite book?",
+  ];
+
+  const hashSecurityAnswer = (answer: string) => {
+    // Simple hash for demonstration. In a real app, use a strong hashing algorithm.
+    return btoa(answer.toLowerCase()).substring(0, 20);
+  };
 
   return (
     <div className="space-y-4">
@@ -603,6 +783,48 @@ function StepSecurity({
           }
         />
       </Field>
+
+      {/* Security Question (optional recovery) */}
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.2 }}
+        className="rounded-2xl p-4 space-y-3"
+        style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)" }}
+      >
+        <div className="flex items-center gap-2">
+          <span className="text-white/70 text-sm font-medium">🔑 Recovery Question</span>
+          <span className="text-white/35 text-xs">(optional)</span>
+        </div>
+        <p className="text-white/35 text-xs">Add a security question to enable "Forgot Password" recovery.</p>
+
+        <div>
+          <label className="block text-white/55 text-xs font-semibold uppercase tracking-widest mb-1.5">Question</label>
+          <select
+            value={data.securityQuestion}
+            onChange={e => onChange("securityQuestion", e.target.value)}
+            className="w-full px-3 py-2.5 rounded-xl glass text-white text-sm focus:outline-none focus:ring-2 focus:ring-purple-400/50"
+            style={{ background: "rgba(255,255,255,0.06)" }}
+          >
+            <option value="" className="bg-gray-900">— Select a question —</option>
+            {SECURITY_QUESTIONS.map(q => (
+              <option key={q} value={q} className="bg-gray-900">{q}</option>
+            ))}
+          </select>
+        </div>
+
+        {data.securityQuestion && (
+          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }}>
+            <label className="block text-white/55 text-xs font-semibold uppercase tracking-widest mb-1.5">Answer</label>
+            <input
+              value={data.securityAnswer}
+              onChange={e => onChange("securityAnswer", e.target.value)}
+              placeholder="Your answer (case-insensitive)"
+              className="w-full px-3 py-2.5 rounded-xl glass text-white text-sm placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-purple-400/50"
+            />
+          </motion.div>
+        )}
+      </motion.div>
 
       {/* PIN section */}
       <motion.div
@@ -795,13 +1017,17 @@ function StepConfirmation({
   const sections = [
     {
       step: 2,
-      title: "Personal Details",
+      title: "Academic Details",
       items: [
-        { label: "Name", value: data.name },
-        { label: "Email", value: data.email },
+        { label: "College Name", value: data.collegeName },
         { label: "Department", value: data.department },
-        { label: "Class", value: data.className },
-        { label: "Year", value: data.year },
+        { label: "Branch", value: data.branch || "—" },
+        { label: "Semester", value: data.semester || "—" },
+        { label: "Year", value: data.year || "—" },
+        { label: "Section", value: data.section || "—" },
+        { label: "Class Name", value: data.className || "—" },
+        { label: "Class Tutor", value: data.tutorName || "—" },
+        { label: "Tutor Phone", value: data.tutorPhone || "—" },
       ],
     },
     {
@@ -810,10 +1036,19 @@ function StepConfirmation({
       items: [
         { label: "Password", value: "••••••••" },
         { label: "PIN", value: data.pinSkipped ? "Not set (set later in Profile)" : `••••` },
+        { label: "Recovery Question", value: data.securityQuestion ? data.securityQuestion : "Not set" },
+        { label: "Recovery Answer", value: data.securityAnswer ? "••••••••" : "Not set" },
       ],
     },
     {
       step: 4,
+      title: "Timetable",
+      items: [
+        { label: "Choice", value: data.timetableChoice === "default" ? "Default Template" : "Skip for Now" },
+      ],
+    },
+    {
+      step: 5,
       title: "Preferences",
       items: [
         { label: "Companion", value: { male: "Alex 🧑", female: "Aria 👩", robot: "Cypher 🤖", minimal: "Dot ⚫", none: "None" }[data.companion] },
@@ -985,7 +1220,7 @@ function StepCompletion({ name }: { name: string }) {
   );
 }
 
-// ─── Nav Button ───────────────────────────────────────────────────────────────
+// --- Nav Button ---------------------------------------------------------------
 
 function NavButton({
   onClick,
@@ -1040,7 +1275,7 @@ function NavButton({
   );
 }
 
-// ─── Main SignUp Component ────────────────────────────────────────────────────
+// --- Main SignUp Component ----------------------------------------------------
 
 export function SignUp() {
   const navigate = useNavigate();
@@ -1069,15 +1304,14 @@ export function SignUp() {
     switch (step) {
       case 1:
         return true;
-      case 2:
-        if (!data.name.trim()) { toast.error("Please enter your name"); return false; }
-        if (!data.email.trim()) { toast.error("Please enter your email"); return false; }
-        if (!/\S+@\S+\.\S+/.test(data.email)) { toast.error("Enter a valid email address"); return false; }
+      case 2: // Academic Details
+        if (!data.collegeName.trim()) { toast.error("Please enter your college name"); return false; }
         if (!data.department.trim()) { toast.error("Please enter your department"); return false; }
-        if (!data.className.trim()) { toast.error("Please enter your class"); return false; }
         if (!data.year) { toast.error("Please select your year"); return false; }
+        if (!data.semester) { toast.error("Please select your semester"); return false; }
+        if (!data.className.trim()) { toast.error("Please enter your class name"); return false; }
         return true;
-      case 3: {
+      case 3: { // Security
         const s = getPasswordStrength(data.password);
         if (s.score < 2) { toast.error("Password is too weak"); return false; }
         if (data.password !== data.confirmPassword) { toast.error("Passwords do not match"); return false; }
@@ -1088,11 +1322,19 @@ export function SignUp() {
         if (!data.pinSkipped && data.pin.length > 0 && data.pin.length < 4) {
           toast.error("Enter all 4 PIN digits or skip PIN"); return false;
         }
+        if (data.securityQuestion && !data.securityAnswer.trim()) {
+          toast.error("Please enter an answer for your security question"); return false;
+        }
         return true;
       }
-      case 4:
+      case 4: // Timetable
+        if (!data.timetableChoice) { toast.error("Please select a timetable option"); return false; }
         return true;
-      case 5:
+      case 5: // Preferences
+        return true;
+      case 6: // Review
+        return true;
+      case 7: // Done
         return true;
       default:
         return true;
@@ -1104,7 +1346,7 @@ export function SignUp() {
     haptics.light();
     sounds.playClick();
     setDirection(1);
-    setStep((s) => Math.min(s + 1, 6));
+    setStep((s) => Math.min(s + 1, TOTAL_STEPS));
   };
 
   const handleBack = () => {
@@ -1127,10 +1369,21 @@ export function SignUp() {
       department: data.department,
       class: data.className,
       year: data.year,
+      collegeName: data.collegeName,
+      branch: data.branch,
+      semester: data.semester,
+      section: data.section,
+      tutorName: data.tutorName,
+      tutorPhone: data.tutorPhone,
       password: data.password,
       companion: data.companion,
       animationQuality: data.animationQuality,
       theme: data.theme,
+      timetableChoice: data.timetableChoice,
+      ...(data.securityQuestion && data.securityAnswer ? {
+        securityQuestion: data.securityQuestion,
+        securityAnswerHash: hashSecurityAnswer(data.securityAnswer),
+      } : {}),
     }));
     // Save PIN to "userPin" so Profile's ChangePINModal can detect it correctly
     if (!data.pinSkipped && data.pin.length === 4) {
@@ -1149,7 +1402,7 @@ export function SignUp() {
     sounds.playSuccess();
     toast.success("Account created! Setting up your dashboard…");
     setCompleted(true);
-    setStep(6); // ← advance to celebration screen so "Continue to Setup" button appears
+    setStep(TOTAL_STEPS); // ← advance to celebration screen so "Continue to Setup" button appears
   };
 
   const handleContinue = () => {
@@ -1251,13 +1504,13 @@ export function SignUp() {
             >
               {step === 6 ? "🎉 Welcome!" : "Create Account"}
             </motion.h1>
-            {step < 6 && (
-              <p className="text-white/40 text-sm mt-1">Step {step} of {STEPS.length}</p>
+            {step < TOTAL_STEPS && (
+              <p className="text-white/40 text-sm mt-1">Step {step} of {TOTAL_STEPS}</p>
             )}
           </div>
 
           {/* Progress Stepper */}
-          {step < 6 && (
+          {step < TOTAL_STEPS && (
             <div className="mb-10">
               <StepperProgress current={step} total={STEPS.length} />
             </div>
@@ -1279,89 +1532,68 @@ export function SignUp() {
                 {step === 1 && <StepWelcome name={data.name} />}
                 {step === 2 && <StepDetails data={data} onChange={updateField} />}
                 {step === 3 && <StepSecurity data={data} onChange={updateField} />}
-                {step === 4 && <StepPreferences data={data} onChange={(k, v) => updateField(k, v)} />}
-                {step === 5 && <StepConfirmation data={data} onEdit={handleEdit} />}
-                {step === 6 && <StepCompletion name={data.name} />}
+                {step === 4 && <StepTimetable data={data} onChange={(k, v) => updateField(k, v)} />}
+                {step === 5 && <StepPreferences data={data} onChange={(k, v) => updateField(k, v)} />}
+                {step === TOTAL_STEPS && (
+                  <StepConfirmation
+                    data={data}
+                    onEdit={handleEdit}
+                  />
+                )}
+                {step === 7 && <StepCompletion name={data.name} />}
               </motion.div>
             </AnimatePresence>
           </div>
 
           {/* Navigation Buttons */}
-          <motion.div
-            layout
-            className="flex items-center justify-between mt-6 gap-3"
-          >
-            {step < 6 ? (
-              <>
-                <NavButton
-                  onClick={handleBack}
-                  disabled={step === 1}
-                  variant="ghost"
-                >
-                  <ChevronLeft size={16} />
+          {step < TOTAL_STEPS && (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.4, duration: 0.5 }}
+              className="flex justify-between mt-8"
+            >
+              {step > 1 && (
+                <NavButton onClick={handleBack} variant="ghost">
+                  <ChevronLeft size={18} />
                   Back
                 </NavButton>
-
-                <NavButton
-                  onClick={step === 5 ? handleComplete : handleNext}
-                  variant="primary"
-                >
-                  {step === 5 ? (
-                    <>
-                      <Check size={16} />
-                      Create Account
-                    </>
-                  ) : (
-                    <>
-                      Next
-                      <ChevronRight size={16} />
-                    </>
-                  )}
-                </NavButton>
-              </>
-            ) : (
-              <motion.div
-                className="w-full"
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 1 }}
-              >
-                <NavButton onClick={handleContinue} variant="primary">
-                  <Sparkles size={16} />
-                  Continue to Setup
-                  <ChevronRight size={16} />
-                </NavButton>
-              </motion.div>
-            )}
-          </motion.div>
-
-          {/* Login link */}
-          {step === 1 && (
-            <motion.p
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.5 }}
-              className="text-center text-white/40 text-sm mt-4"
-            >
-              Already have an account?{" "}
-              <button
-                type="button"
-                onClick={() => navigate("/login")}
-                className="text-purple-400 font-medium hover:text-purple-300 transition-colors"
-              >
-                Login
-              </button>
-            </motion.p>
+              )}
+              <div className="flex-grow" />
+              <NavButton onClick={handleNext} variant="primary">
+                {step === 5 ? "Complete Setup" : "Next Step"}
+                <ChevronRight size={18} />
+              </NavButton>
+            </motion.div>
           )}
+
+          {step === TOTAL_STEPS && (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.4, duration: 0.5 }}
+              className="flex justify-center mt-8"
+            >
+              <NavButton onClick={handleContinue} variant="primary">
+                Continue to Dashboard
+                <ChevronRight size={18} />
+              </NavButton>
+            </motion.div>
+          )}
+
+          {/* Bottom links */}
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.6, duration: 0.5 }}
+            className="text-center mt-6 text-xs text-white/30"
+          >
+            <a href="#" className="hover:text-white/50 transition-colors">Privacy Policy</a>
+            <span className="mx-2">•</span>
+            <a href="#" className="hover:text-white/50 transition-colors">Terms of Service</a>
+          </motion.div>
         </div>
       </motion.div>
-
-      <style>{`
-        @keyframes borderFlow {
-          0% { background-position: 0% 0%; }
-          100% { background-position: 300% 300%; }
-        }
-      `}</style>
     </div>
   );
 }
