@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { AnimatedIcon } from "../components/AnimatedIcon";
 import { MagicCard } from "../components/MagicCard";
+import { AnimatedProgressBar } from "../components/AnimatedProgressBar";
 import { QRCodeSVG } from "qrcode.react";
 import Barcode from "react-barcode";
 import { toast } from "sonner";
@@ -590,20 +591,14 @@ function StudentDetailsModal({ student, onClose, onDelete, onUpdate }: any) {
 
           {/* Attendance bar */}
           <div className="glass rounded-xl p-3 mb-4">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-white/60 text-xs font-medium">Attendance</span>
-              <span className={`text-lg font-bold ${percentage >= 75 ? "text-green-400" : percentage >= 50 ? "text-yellow-400" : "text-red-400"}`}>
-                {percentage}%
-              </span>
-            </div>
-            <div className="w-full h-2 bg-white/10 rounded-full overflow-hidden">
-              <motion.div
-                initial={{ width: 0 }}
-                animate={{ width: `${percentage}%` }}
-                transition={{ duration: 0.8, ease: "easeOut" }}
-                className={`h-full rounded-full ${percentage >= 75 ? "bg-gradient-to-r from-green-500 to-green-400" : percentage >= 50 ? "bg-gradient-to-r from-yellow-500 to-yellow-400" : "bg-gradient-to-r from-red-500 to-orange-400"}`}
-              />
-            </div>
+            <AnimatedProgressBar
+              value={percentage}
+              height={8}
+              showLabel
+              leftLabel="Attendance"
+              delay={200}
+              duration={1100}
+            />
             <p className="text-white/30 text-xs mt-1.5">{present}/{total} classes attended</p>
           </div>
 
