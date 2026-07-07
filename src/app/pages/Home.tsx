@@ -24,6 +24,7 @@ import { MagicCard } from "../components/MagicCard";
 import { MagicButton } from "../components/MagicButton";
 import { effectiveAnimLevel } from "../utils/animationMode";
 import { AnimatedCounter } from "../components/AnimatedCounter";
+import { AnimatedProgressBar } from "../components/AnimatedProgressBar";
 import { generateInsights } from "../utils/insights";
 import { DailyQuote } from "../components/DailyQuote";
 import { LiveAttendanceCounter, CurrentPeriodProgress } from "../components/LiveCounter";
@@ -439,14 +440,14 @@ export function Home() {
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 }}
             className="glass rounded-xl p-4 mt-3 flex items-center gap-4">
             <div className="flex-1">
-              <div className="flex justify-between mb-1.5">
-                <span className="text-white/60 text-xs">30-Day Avg Attendance</span>
-                <span className={`text-xs font-bold ${avgAttendance >= 75 ? "text-green-400" : avgAttendance >= 50 ? "text-yellow-400" : "text-red-400"}`}>{avgAttendance}%</span>
-              </div>
-              <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
-                <motion.div initial={{ width: 0 }} animate={{ width: `${avgAttendance}%` }} transition={{ duration: 0.8, ease: "easeOut" }}
-                  className={`h-full rounded-full ${avgAttendance >= 75 ? "bg-green-400" : avgAttendance >= 50 ? "bg-yellow-400" : "bg-red-400"}`} />
-              </div>
+              <AnimatedProgressBar
+                value={avgAttendance}
+                height={6}
+                showLabel
+                leftLabel="30-Day Avg Attendance"
+                delay={400}
+                duration={1200}
+              />
             </div>
             <div className="text-right">
               <p className="text-white/40 text-xs">{allDates.length} days tracked</p>
@@ -465,21 +466,17 @@ export function Home() {
         <div className="glass-strong rounded-2xl p-6">
           <h3 className="text-lg font-semibold text-white mb-4">Weekly Attendance</h3>
           <div className="space-y-3">
-            {weeklyData.map((item) => (
-              <div key={item.name}>
-                <div className="flex justify-between text-sm mb-1">
-                  <span className="text-white/60">{item.day}</span>
-                  <span className="text-white font-semibold">{item.attendance}%</span>
-                </div>
-                <div className="w-full bg-white/10 rounded-full h-2 overflow-hidden">
-                  <motion.div
-                    initial={{ width: 0 }}
-                    animate={{ width: `${item.attendance}%` }}
-                    transition={{ duration: 0.5, delay: 0.1 }}
-                    className="h-full bg-gradient-to-r from-purple-500 to-purple-400 rounded-full"
-                  />
-                </div>
-              </div>
+            {weeklyData.map((item, i) => (
+              <AnimatedProgressBar
+                key={item.name}
+                value={item.attendance}
+                height={8}
+                showLabel
+                leftLabel={item.day}
+                delay={i * 100}
+                duration={1000}
+                gradient="linear-gradient(90deg,#a78bfa,#f472b6)"
+              />
             ))}
           </div>
         </div>
@@ -487,21 +484,17 @@ export function Home() {
         <div className="glass-strong rounded-2xl p-6">
           <h3 className="text-lg font-semibold text-white mb-4">Monthly Average</h3>
           <div className="space-y-3">
-            {monthlyData.map((item) => (
-              <div key={item.name}>
-                <div className="flex justify-between text-sm mb-1">
-                  <span className="text-white/60">{item.month}</span>
-                  <span className="text-white font-semibold">{item.avg}%</span>
-                </div>
-                <div className="w-full bg-white/10 rounded-full h-2 overflow-hidden">
-                  <motion.div
-                    initial={{ width: 0 }}
-                    animate={{ width: `${item.avg}%` }}
-                    transition={{ duration: 0.5, delay: 0.1 }}
-                    className="h-full bg-gradient-to-r from-green-500 to-green-400 rounded-full"
-                  />
-                </div>
-              </div>
+            {monthlyData.map((item, i) => (
+              <AnimatedProgressBar
+                key={item.name}
+                value={item.avg}
+                height={8}
+                showLabel
+                leftLabel={item.month}
+                delay={i * 90}
+                duration={1100}
+                gradient="linear-gradient(90deg,#10b981,#06b6d4)"
+              />
             ))}
           </div>
         </div>
