@@ -2,6 +2,8 @@ import { useState, useEffect, useMemo } from "react";
 import { motion } from "motion/react";
 import { BarChart3, Download, Share2, Calendar as CalendarIcon, TrendingUp, TrendingDown, X } from "lucide-react";
 import { AnimatedIcon } from "../components/AnimatedIcon";
+import { DonutChart } from "../components/DonutChart";
+import { facultyStorage } from "../utils/facultyStorage";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line, PieChart, Pie, Cell } from "recharts";
 import { storage } from "../utils/storage";
 import { sounds } from "../utils/sounds";
@@ -655,7 +657,59 @@ export function Analytics() {
           </motion.div>
         </motion.div>
       )}
+
+      {/* Faculty-wise Attendance */}
+      <FacultyDonutSection />
     </div>
+  );
+}
+
+// ─── Faculty donut ────────────────────────────────────────────────────────────
+
+const FACULTY_PALETTE = [
+  ["#a78bfa", "#f472b6"],
+  ["#38bdf8", "#818cf8"],
+  ["#4ade80", "#06b6d4"],
+  ["#fbbf24", "#f59e0b"],
+  ["#f87171", "#fb923c"],
+  ["#c084fc", "#e879f9"],
+];
+
+function FacultyDonutSection() {
+  const allFaculty = facultyStorage.getActive();
+  if (allFaculty.length < 2) return null;
+
+  const attendanceData = storage.getAttendance();
+  const students       = storage.getStudents();
+
+  const slices = allFaculty.map((f, i) => {
+    // Count students in faculty's assigned classes
+    const assignedStudents = students.filter((s: any) =>
+      f.assignedClasses.some(c => String(s.className ?? "").includes(c) || String(s.class ?? "").includes(c))
+    );
+    const count = assignedStudents.length || 1;
+    const [c1, c2] = FACULTY_PALETTE[i % FACULTY_PALETTE.length];
+    return { label: f.name, value: count, color: c1, gradient: [c1, c2] as [string, string] };
+  }).filter(s => s.value > 0);
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 0.2 }}
+      className="glass-strong rounded-2xl p-6"
+    >
+      <h3 className="text-lg font-semibold text-white mb-4">Faculty Distribution</h3>
+      <DonutChart
+        slices={slices}
+        centerLabel="Faculty"
+        centerValue={slices.length}
+        centerUnit=""
+        size={180}
+        thickness={24}
+        delay={150}
+      />
+    </motion.div>
   );
 }
 
