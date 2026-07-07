@@ -1222,7 +1222,7 @@ function HelpCenterModal({ onClose }: { onClose: () => void }) {
               </div>
             ))}
           </div>
-          <a href="mailto:support@attendx.app" className="block text-purple-400 text-sm hover:text-purple-300 transition-colors">Contact Support →</a>
+          <a href="mailto:boobesh35@gmail.com" className="block text-purple-400 text-sm hover:text-purple-300 transition-colors">Contact Support →</a>
         </div>
       )}
     </Modal>
