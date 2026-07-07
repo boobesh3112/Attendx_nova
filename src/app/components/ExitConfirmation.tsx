@@ -1,21 +1,18 @@
 /**
  * ExitConfirmation — custom in-app exit dialog.
  *
- * Intercepts:
- *  • beforeunload (tab close / refresh / navigate away)
- *  • popstate (back button)
- *
- * Never uses the browser's default confirm dialog.
- * Glassmorphism design matching AttendX theme.
+ * Intercepts the Android/browser back button via History API popstate.
+ * Does NOT use beforeunload/returnValue (which trigger ugly native dialogs).
+ * On "Exit": logs the user out and navigates to /login (safe for PWA + browser).
  */
 
-import { useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef, useCallback, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "motion/react";
 import { LogOut, X } from "lucide-react";
+import { useNavigate } from "react-router";
 import { sounds } from "../utils/sounds";
 import { haptics } from "../utils/haptics";
-import { useState } from "react";
 
 const MESSAGES = [
   "Leaving already? 👋",
@@ -26,62 +23,44 @@ const MESSAGES = [
 ];
 
 interface ExitConfirmationProps {
-  /** Whether to intercept back-button press (default true) */
   interceptBack?: boolean;
 }
 
 export function ExitConfirmation({ interceptBack = true }: ExitConfirmationProps) {
-  const [show, setShow]     = useState(false);
-  const [msg,  setMsg]      = useState(MESSAGES[0]);
-  const pendingRef           = useRef<(() => void) | null>(null);
-  const historyPushed        = useRef(false);
+  const navigate        = useNavigate();
+  const [show, setShow] = useState(false);
+  const [msg,  setMsg]  = useState(MESSAGES[0]);
+  const historyPushed   = useRef(false);
 
   const randomMsg = () => MESSAGES[Math.floor(Math.random() * MESSAGES.length)];
 
-  const openDialog = useCallback((onConfirm: () => void) => {
+  const openDialog = useCallback(() => {
     setMsg(randomMsg());
     setShow(true);
-    pendingRef.current = onConfirm;
     sounds.playClick();
     haptics.light();
   }, []);
 
-  const handleCancel = () => {
+  const handleCancel = useCallback(() => {
     setShow(false);
-    pendingRef.current = null;
-    // Re-push history so back button can be intercepted again
+    // Re-push so the next back press is intercepted again
     if (interceptBack) window.history.pushState(null, "", window.location.href);
     sounds.playClick();
     haptics.light();
-  };
+  }, [interceptBack]);
 
-  const handleExit = () => {
+  const handleExit = useCallback(() => {
     setShow(false);
     sounds.playClick();
     haptics.medium();
-    if (pendingRef.current) {
-      const fn = pendingRef.current;
-      pendingRef.current = null;
-      setTimeout(fn, 200); // slight delay so animation plays
-    }
-  };
+    // Log out and go to login — works in browser, PWA, and standalone mode
+    setTimeout(() => {
+      localStorage.removeItem("session");
+      navigate("/login", { replace: true });
+    }, 200);
+  }, [navigate]);
 
-  // beforeunload — suppress default + show custom dialog
-  useEffect(() => {
-    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      // We can't show a custom modal during beforeunload; the best we can do
-      // is prevent the default (browsers will show their own or silently block)
-      // and rely on the back-button intercept for in-app navigation.
-      // For PWA/mobile this is the expected behavior.
-      e.preventDefault();
-      e.returnValue = "";
-    };
-
-    window.addEventListener("beforeunload", handleBeforeUnload);
-    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, []);
-
-  // Back button intercept via History API
+  // Back-button intercept only — NO beforeunload to avoid native browser dialogs
   useEffect(() => {
     if (!interceptBack) return;
 
@@ -91,12 +70,8 @@ export function ExitConfirmation({ interceptBack = true }: ExitConfirmationProps
     }
 
     const handlePop = () => {
-      // Push state again so we can keep intercepting
       window.history.pushState(null, "", window.location.href);
-      openDialog(() => {
-        // Allow navigating back (actually just close the pushed state)
-        window.history.go(-2);
-      });
+      openDialog();
     };
 
     window.addEventListener("popstate", handlePop);
@@ -107,20 +82,15 @@ export function ExitConfirmation({ interceptBack = true }: ExitConfirmationProps
     <AnimatePresence>
       {show && (
         <>
-          {/* Backdrop */}
           <motion.div
-            key="exit-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+            key="exit-bd"
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
             className="fixed inset-0 z-[700] bg-black/70 backdrop-blur-sm"
             onClick={handleCancel}
           />
-
-          {/* Dialog */}
           <motion.div
-            key="exit-dialog"
+            key="exit-dlg"
             initial={{ opacity: 0, scale: 0.88, y: 20 }}
             animate={{ opacity: 1, scale: 1,    y: 0  }}
             exit={{ opacity: 0, scale: 0.92, y: 10 }}
@@ -136,19 +106,14 @@ export function ExitConfirmation({ interceptBack = true }: ExitConfirmationProps
                 boxShadow: "0 24px 60px rgba(0,0,0,0.5)",
               }}
             >
-              {/* Decorative glow */}
               <div className="absolute top-0 left-1/2 -translate-x-1/2 w-32 h-1 rounded-full"
                 style={{ background: "linear-gradient(90deg,#a78bfa,#f472b6)" }} />
 
-              {/* Close button */}
-              <button
-                onClick={handleCancel}
-                className="absolute top-4 right-4 text-white/30 hover:text-white/70 transition-colors"
-              >
+              <button onClick={handleCancel}
+                className="absolute top-4 right-4 text-white/30 hover:text-white/70 transition-colors">
                 <X size={16} />
               </button>
 
-              {/* Icon */}
               <motion.div
                 className="w-16 h-16 mx-auto mb-5 rounded-2xl flex items-center justify-center"
                 style={{ background: "linear-gradient(135deg,rgba(167,139,250,0.2),rgba(244,114,182,0.2))" }}
@@ -160,25 +125,20 @@ export function ExitConfirmation({ interceptBack = true }: ExitConfirmationProps
 
               <h2 className="text-white font-bold text-xl mb-2">{msg}</h2>
               <p className="text-white/50 text-sm mb-7 leading-relaxed">
-                Are you sure you want to leave AttendX?
+                Exit to the login screen?
               </p>
 
               <div className="grid grid-cols-2 gap-3">
-                <motion.button
-                  whileTap={{ scale: 0.96 }}
-                  onClick={handleCancel}
-                  className="py-3.5 glass rounded-2xl text-white font-semibold border border-white/15 hover:bg-white/10 transition-all"
-                >
+                <motion.button whileTap={{ scale: 0.96 }} onClick={handleCancel}
+                  className="py-3.5 glass rounded-2xl text-white font-semibold border border-white/15 hover:bg-white/10 transition-all">
                   Stay
                 </motion.button>
-                <motion.button
-                  whileTap={{ scale: 0.96 }}
+                <motion.button whileTap={{ scale: 0.96 }}
                   whileHover={{ boxShadow: "0 0 20px rgba(167,139,250,0.4)" }}
                   onClick={handleExit}
                   className="py-3.5 rounded-2xl text-white font-semibold transition-all"
-                  style={{ background: "linear-gradient(135deg,#a78bfa,#f472b6)" }}
-                >
-                  Exit App
+                  style={{ background: "linear-gradient(135deg,#a78bfa,#f472b6)" }}>
+                  Exit
                 </motion.button>
               </div>
             </div>
