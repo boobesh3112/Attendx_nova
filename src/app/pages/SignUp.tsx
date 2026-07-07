@@ -460,13 +460,7 @@ function StepWelcome({ name }: { name?: string }) {
   );
 }
 
-function StepDetails({
-  data,
-  onChange,
-}: {
-  data: FormData;
-  onChange: (k: keyof FormData, v: string) => void;
-}) {}
+
 
 // Default 8-period timetable template
 const DEFAULT_TIMETABLE_TEMPLATE = {
@@ -694,19 +688,7 @@ function StepSecurity({
   const passwordsMatch = data.password === data.confirmPassword && data.confirmPassword !== "";
   const pinValidation = data.pin.length === 4 ? validatePin(data.pin) : null;
 
-  // From v2: Security Questions
-  const SECURITY_QUESTIONS = [
-    "What was your childhood nickname?",
-    "What is the name of your first pet?",
-    "What is your mother's maiden name?",
-    "What was the make and model of your first car?",
-    "What is your favorite book?",
-  ];
 
-  const hashSecurityAnswer = (answer: string) => {
-    // Simple hash for demonstration. In a real app, use a strong hashing algorithm.
-    return btoa(answer.toLowerCase()).substring(0, 20);
-  };
 
   return (
     <div className="space-y-4">
@@ -1346,7 +1328,11 @@ export function SignUp() {
     haptics.light();
     sounds.playClick();
     setDirection(1);
-    setStep((s) => Math.min(s + 1, TOTAL_STEPS));
+    if (step === 6) {
+      handleComplete();
+    } else {
+      setStep((s) => Math.min(s + 1, TOTAL_STEPS));
+    }
   };
 
   const handleBack = () => {
@@ -1402,7 +1388,7 @@ export function SignUp() {
     sounds.playSuccess();
     toast.success("Account created! Setting up your dashboard…");
     setCompleted(true);
-    setStep(TOTAL_STEPS); // ← advance to celebration screen so "Continue to Setup" button appears
+    setStep(7); // ← advance to celebration screen so "Continue to Setup" button appears
   };
 
   const handleContinue = () => {
@@ -1502,7 +1488,7 @@ export function SignUp() {
               className="text-white font-bold"
               style={{ fontSize: "1.4rem" }}
             >
-              {step === 6 ? "🎉 Welcome!" : "Create Account"}
+              {step === 7 ? "🎉 Welcome!" : "Create Account"}
             </motion.h1>
             {step < TOTAL_STEPS && (
               <p className="text-white/40 text-sm mt-1">Step {step} of {TOTAL_STEPS}</p>
@@ -1534,7 +1520,7 @@ export function SignUp() {
                 {step === 3 && <StepSecurity data={data} onChange={updateField} />}
                 {step === 4 && <StepTimetable data={data} onChange={(k, v) => updateField(k, v)} />}
                 {step === 5 && <StepPreferences data={data} onChange={(k, v) => updateField(k, v)} />}
-                {step === TOTAL_STEPS && (
+                {step === 6 && (
                   <StepConfirmation
                     data={data}
                     onEdit={handleEdit}
@@ -1561,7 +1547,7 @@ export function SignUp() {
               )}
               <div className="flex-grow" />
               <NavButton onClick={handleNext} variant="primary">
-                {step === 5 ? "Complete Setup" : "Next Step"}
+                {step === 6 ? "Complete Setup" : "Next Step"}
                 <ChevronRight size={18} />
               </NavButton>
             </motion.div>
