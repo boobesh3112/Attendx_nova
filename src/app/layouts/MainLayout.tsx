@@ -9,6 +9,7 @@ import { AnimatedIcon } from "../components/AnimatedIcon";
 import { useAutoLogout } from "../hooks/useAutoLogout";
 import { useKeyboardShortcuts } from "../hooks/useKeyboardShortcuts";
 import { ScrollProgress } from "../components/ScrollProgress";
+import { ExitConfirmation } from "../components/ExitConfirmation";
 import { sounds } from "../utils/sounds";
 import { haptics } from "../utils/haptics";
 
@@ -116,6 +117,9 @@ export function MainLayout() {
 
       {/* Scroll progress indicator */}
       <ScrollProgress container={scrollRef as React.RefObject<HTMLElement>} />
+
+      {/* Custom exit confirmation (intercepts back button + beforeunload) */}
+      <ExitConfirmation />
 
       {/* Auto logout warning */}
       <AutoLogoutWarning
