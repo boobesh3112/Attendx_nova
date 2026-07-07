@@ -8,6 +8,7 @@ import {
 import { AnimatedIcon } from "../components/AnimatedIcon";
 import { MagicCard } from "../components/MagicCard";
 import { AnimatedProgressBar } from "../components/AnimatedProgressBar";
+import { useUndoSnackbar } from "../components/UndoSnackbar";
 import { QRCodeSVG } from "qrcode.react";
 import Barcode from "react-barcode";
 import { toast } from "sonner";
@@ -33,6 +34,7 @@ function getAttendancePct(student: any, records: any): number | null {
 export function Students() {
   const [students, setStudents] = useState<any[]>([]);
   const [showAddForm, setShowAddForm] = useState(false);
+  const { showUndo } = useUndoSnackbar();
   const [showDetails, setShowDetails] = useState<any>(null);
 
   const addStudentBtnRef = useRef<HTMLButtonElement>(null);
@@ -90,12 +92,24 @@ export function Students() {
   };
 
   const handleDeleteStudent = (id: string) => {
+    // Snapshot for undo
+    const deleted = students.find(s => s.id === id);
     storage.deleteStudent(id);
     loadStudents();
     setShowDetails(null);
-    sounds.playSuccess();
+    sounds.playClick();
     haptics.medium();
-    toast.success("Student deleted successfully!");
+    showUndo(
+      `${deleted?.name ?? "Student"} deleted`,
+      () => {
+        if (deleted) {
+          storage.addStudent(deleted);
+          loadStudents();
+          toast.success("Student restored!");
+          haptics.success();
+        }
+      }
+    );
   };
 
   const handleUpdateStudent = (id: string, updatedData: any) => {
