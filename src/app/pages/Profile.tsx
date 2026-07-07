@@ -2044,6 +2044,31 @@ function CreatorCard({ animMode }: { animMode: AnimationMode }) {
             {copied ? "Copied!" : "Copy Link"}
           </motion.button>
         </div>
+        {/* ✅ AttendX Animated Logo */}
+<motion.div
+  className="flex flex-col items-center gap-2 mt-5 py-4 glass rounded-2xl"
+  initial={{ opacity: 0, scale: 0.9 }}
+  animate={{ opacity: 1, scale: 1 }}
+  transition={{ delay: 0.3, type: "spring" }}
+>
+  <motion.img
+    src="/attendx-logo.gif"
+    alt="AttendX Logo"
+    className="w-20 h-20 rounded-2xl object-cover"
+    style={{ boxShadow: "0 0 24px rgba(167,139,250,0.5)" }}
+    animate={{
+      boxShadow: [
+        "0 0 16px rgba(167,139,250,0.4)",
+        "0 0 32px rgba(236,72,153,0.6)",
+        "0 0 16px rgba(167,139,250,0.4)",
+      ],
+    }}
+    transition={{ duration: 2.5, repeat: Infinity, ease: "easeInOut" }}
+  />
+  <p className="text-white/50 text-xs font-medium tracking-widest uppercase">
+    AttendX
+  </p>
+</motion.div>
         <div className="mt-5 -mx-1">
           <SocialCards />
         </div>
