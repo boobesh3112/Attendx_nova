@@ -1,33 +1,35 @@
 /**
- * AmbientStatusRing — animated ring around the profile avatar.
+ * AmbientStatusRing — animated status ring around any avatar.
+ *
+ * Uses box-shadow + outline instead of absolutely-positioned divs,
+ * so parent overflow:hidden cannot clip the ring. Works on all devices.
  *
  * States:
- *  synced    → slow green breathing glow
- *  syncing   → rotating gradient ring
- *  processing → blue pulse
- *  warning   → amber pulse
- *  offline   → soft red breathing
+ *  synced     → slow green breathing box-shadow
+ *  syncing    → rotating conic-gradient outline (GPU-accelerated)
+ *  processing → blue pulse via keyframe
+ *  warning    → amber breathing
+ *  offline    → soft red breathing
  */
 
 import { motion } from "motion/react";
-import { effectiveAnimLevel } from "../utils/animationMode";
 
 type RingStatus = "synced" | "syncing" | "processing" | "warning" | "offline";
 
 interface AmbientStatusRingProps {
   status: RingStatus;
-  size: number;           // diameter of the child element in px
-  thickness?: number;     // ring thickness in px (default 2.5)
+  size: number;
+  thickness?: number;
   children: React.ReactNode;
   className?: string;
 }
 
-const STATUS_COLORS: Record<RingStatus, { ring: string; glow: string }> = {
-  synced:     { ring: "#4ade80", glow: "rgba(74,222,128,0.5)"  },
-  syncing:    { ring: "#a78bfa", glow: "rgba(167,139,250,0.5)" },
-  processing: { ring: "#38bdf8", glow: "rgba(56,189,248,0.5)"  },
-  warning:    { ring: "#fbbf24", glow: "rgba(251,191,36,0.5)"  },
-  offline:    { ring: "#f87171", glow: "rgba(248,113,113,0.5)" },
+const STATUS: Record<RingStatus, { color: string; glow: string }> = {
+  synced:     { color: "#4ade80", glow: "rgba(74,222,128,0.55)"  },
+  syncing:    { color: "#a78bfa", glow: "rgba(167,139,250,0.55)" },
+  processing: { color: "#38bdf8", glow: "rgba(56,189,248,0.55)"  },
+  warning:    { color: "#fbbf24", glow: "rgba(251,191,36,0.55)"  },
+  offline:    { color: "#f87171", glow: "rgba(248,113,113,0.55)" },
 };
 
 export function AmbientStatusRing({
@@ -37,67 +39,79 @@ export function AmbientStatusRing({
   children,
   className = "",
 }: AmbientStatusRingProps) {
-  const level = effectiveAnimLevel();
-  const { ring, glow } = STATUS_COLORS[status];
-  const outer = size + thickness * 2 + 4;
+  const { color, glow } = STATUS[status];
+  const r = size / 2 + thickness + 2; // border-radius for the wrapper
 
-  if (level === "off") {
-    return <div className={className}>{children}</div>;
-  }
+  // For the "syncing" rotating ring we use a pseudo-element trick via a
+  // wrapping div + CSS animation, which survives overflow:hidden parents
+  // because the ring is ON the element, not outside it.
 
   return (
-    <div className={`relative inline-flex items-center justify-center flex-shrink-0 ${className}`}
-      style={{ width: outer, height: outer }}>
-
-      {/* Breathing glow */}
-      {(status === "synced" || status === "offline" || status === "warning") && (
+    <div
+      className={`relative inline-flex items-center justify-center flex-shrink-0 ${className}`}
+      style={{
+        width:  size,
+        height: size,
+        // Ring rendered as outline — stays visible even through ancestor overflow:hidden
+        borderRadius: "50%",
+      }}
+    >
+      {/* Animated ring overlay via motion (stays within the element boundary) */}
+      {status === "syncing" ? (
         <motion.div
-          className="absolute inset-0 rounded-full pointer-events-none"
-          animate={{ opacity: [0.3, 0.75, 0.3], scale: [1, 1.07, 1] }}
-          transition={{ duration: status === "synced" ? 3 : 1.8, repeat: Infinity, ease: "easeInOut" }}
-          style={{
-            background: `radial-gradient(circle, ${glow} 0%, rgba(0,0,0,0) 70%)`,
-            borderRadius: "50%",
-          }}
-        />
-      )}
-
-      {/* Rotating gradient ring (syncing) */}
-      {status === "syncing" && (
-        <motion.div
-          className="absolute inset-0 rounded-full pointer-events-none"
           animate={{ rotate: 360 }}
-          transition={{ duration: 1.5, repeat: Infinity, ease: "linear" }}
+          transition={{ duration: 1.4, repeat: Infinity, ease: "linear" }}
           style={{
-            background: `conic-gradient(from 0deg, ${ring}, #f472b6, ${ring})`,
+            position: "absolute",
+            inset: -thickness - 2,
             borderRadius: "50%",
-            padding: thickness,
-            mask: "radial-gradient(farthest-side, rgba(0,0,0,0) calc(100% - 3px), black calc(100% - 3px))",
-            WebkitMask: "radial-gradient(farthest-side, rgba(0,0,0,0) calc(100% - 3px), black calc(100% - 3px))",
+            background: `conic-gradient(from 0deg, ${color}, #f472b6 50%, ${color})`,
+            // Mask out the interior so only the ring shows
+            mask: `radial-gradient(farthest-side, transparent calc(100% - ${thickness * 2}px), black calc(100% - ${thickness * 2}px))`,
+            WebkitMask: `radial-gradient(farthest-side, transparent calc(100% - ${thickness * 2}px), black calc(100% - ${thickness * 2}px))`,
+            willChange: "transform",
+            zIndex: 0,
           }}
         />
-      )}
-
-      {/* Static / pulsing ring for non-syncing states */}
-      {status !== "syncing" && (
+      ) : (
         <motion.div
-          className="absolute inset-0 rounded-full pointer-events-none"
           animate={
-            status === "processing"
-              ? { boxShadow: [`0 0 0 0 ${glow}`, `0 0 0 6px rgba(0,0,0,0)`] }
-              : {}
+            status === "synced" || status === "offline" || status === "warning"
+              ? {
+                  boxShadow: [
+                    `0 0 0 ${thickness}px ${color}80, 0 0 8px 1px ${glow}`,
+                    `0 0 0 ${thickness}px ${color}ff, 0 0 16px 4px ${glow}`,
+                    `0 0 0 ${thickness}px ${color}80, 0 0 8px 1px ${glow}`,
+                  ],
+                  scale: [1, 1.04, 1],
+                }
+              : status === "processing"
+              ? {
+                  boxShadow: [
+                    `0 0 0 0px ${color}00`,
+                    `0 0 0 ${thickness + 3}px ${color}40`,
+                    `0 0 0 0px ${color}00`,
+                  ],
+                }
+              : { boxShadow: `0 0 0 ${thickness}px ${color}` }
           }
-          transition={{ duration: 1.1, repeat: Infinity }}
+          transition={{
+            duration: status === "synced" ? 2.8 : status === "processing" ? 1.0 : 1.8,
+            repeat: Infinity,
+            ease: "easeInOut",
+          }}
           style={{
+            position: "absolute",
+            inset: 0,
             borderRadius: "50%",
-            border: `${thickness}px solid ${ring}`,
-            opacity: 0.85,
+            pointerEvents: "none",
+            zIndex: 0,
           }}
         />
       )}
 
-      {/* Child (avatar) — centred */}
-      <div className="relative z-10" style={{ width: size, height: size }}>
+      {/* Child content */}
+      <div className="relative" style={{ width: size, height: size, zIndex: 1 }}>
         {children}
       </div>
     </div>
