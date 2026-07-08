@@ -15,6 +15,12 @@ import { sounds } from "../utils/sounds";
 import { animationMode } from "../utils/animationMode";
 import { IntroExperience } from "../components/IntroExperience";
 import { SECURITY_QUESTIONS, hashSecurityAnswer } from "../components/ForgotPasswordModal";
+import { PrivacyPolicy } from "../components/legal/PrivacyPolicy";
+import { TermsAndConditions } from "../components/legal/TermsAndConditions";
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+const CURRENT_APP_VERSION = "1.0.0";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -31,6 +37,7 @@ interface FormData {
   tutorPhone: string;
   // Step 3 — Security (PIN + Pattern + Security Question)
   pin: string;
+  pinConfirm: string;
   pinSkipped: boolean;
   securityQuestion: string;
   securityAnswer: string;
@@ -53,6 +60,7 @@ const INITIAL_DATA: FormData = {
   tutorName: "",
   tutorPhone: "",
   pin: "",
+  pinConfirm: "",
   pinSkipped: false,
   securityQuestion: "",
   securityAnswer: "",
@@ -64,17 +72,17 @@ const INITIAL_DATA: FormData = {
 
 // 7 steps total
 const STEPS = [
-  { id: 1, label: "Welcome"     },
-  { id: 2, label: "Academic"    },
-  { id: 3, label: "Security"    },
-  { id: 4, label: "Timetable"   },
-  { id: 5, label: "Preferences" },
-  { id: 6, label: "Review"      },
-  { id: 7, label: "Done"        },
+  { id: 1, label: "Welcome",     short: "Start"  },
+  { id: 2, label: "Academic",    short: "Info"   },
+  { id: 3, label: "Security",    short: "Secure" },
+  { id: 4, label: "Timetable",   short: "Time"   },
+  { id: 5, label: "Preferences", short: "Prefs"  },
+  { id: 6, label: "Review",      short: "Review" },
+  { id: 7, label: "Done",        short: "Done"   },
 ];
 const TOTAL_STEPS = 7;
 
-const YEARS     = ["1st Year", "2nd Year", "3rd Year", "4th Year"];
+const YEARS     = ["1st Year", "2nd Year", "3rd Year", "4th Year",];
 const SEMESTERS = ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"];
 const THEMES = [
   { id: "dark",   label: "Dark",   icon: "🌙" },
@@ -89,7 +97,7 @@ function getPasswordStrength(password: string) {
     length:    password.length >= 8 && password.length <= 24,
     uppercase: /[A-Z]/.test(password),
     number:    /[0-9]/.test(password),
-    special:   /[!@#$%^&*(),.?":{}|<>]/.test(password),
+    special:   /[!@#$%^&*(),.?":{}|<>_\-]/.test(password),
   };
   const met = Object.values(reqs).filter(Boolean).length;
   if (met === 0) return { label: "", color: "bg-white/20", width: "0%", score: 0, reqs };
@@ -101,30 +109,33 @@ function getPasswordStrength(password: string) {
 // ─── Stepper Progress Bar ─────────────────────────────────────────────────────
 
 function StepperProgress({ current, total }: { current: number; total: number }) {
+  const circleSize = total > 6 ? 24 : 30;
   return (
-    <div className="w-full px-1 mb-6 overflow-x-hidden">
-      <div className="flex items-center justify-between w-full">
+    <div className="w-full px-1 mb-4">
+      <div className="flex items-start justify-between w-full">
         {STEPS.map((step, i) => {
           const done   = current > step.id;
           const active = current === step.id;
-          const circleSize = total > 6 ? 26 : 32;
           return (
-            <div key={step.id} className="flex items-center min-w-0"
+            <div key={step.id} className="flex items-start min-w-0"
               style={{ flex: i < STEPS.length - 1 ? "1 1 auto" : "0 0 auto" }}>
-              <div className="relative flex flex-col items-center flex-shrink-0">
+              {/* Circle + label stacked */}
+              <div className="flex flex-col items-center flex-shrink-0 gap-1">
                 <motion.div
                   animate={{
-                    scale: active ? 1.12 : 1,
+                    scale: active ? 1.1 : 1,
                     boxShadow: active
-                      ? "0 0 0 3px rgba(167,139,250,0.25), 0 0 14px rgba(167,139,250,0.4)"
+                      ? "0 0 0 3px rgba(167,139,250,0.25), 0 0 12px rgba(167,139,250,0.4)"
                       : "none",
                   }}
-                  transition={{ duration: 0.35, ease: "easeOut" }}
-                  className="relative rounded-full flex items-center justify-center transition-colors duration-300"
+                  transition={{ duration: 0.3, ease: "easeOut" }}
+                  className="rounded-full flex items-center justify-center transition-colors duration-300 flex-shrink-0"
                   style={{
                     width: circleSize, height: circleSize,
-                    background: done ? "linear-gradient(135deg, #a78bfa, #f472b6)"
-                      : active ? "linear-gradient(135deg, rgba(167,139,250,0.4), rgba(244,114,182,0.4))"
+                    background: done
+                      ? "linear-gradient(135deg, #a78bfa, #f472b6)"
+                      : active
+                      ? "linear-gradient(135deg, rgba(167,139,250,0.4), rgba(244,114,182,0.4))"
                       : "rgba(255,255,255,0.07)",
                     border: active ? "1.5px solid rgba(167,139,250,0.7)"
                       : done ? "none"
@@ -135,33 +146,46 @@ function StepperProgress({ current, total }: { current: number; total: number })
                     {done ? (
                       <motion.div key="check" initial={{ scale: 0, rotate: -45 }} animate={{ scale: 1, rotate: 0 }}
                         exit={{ scale: 0 }} transition={{ type: "spring", stiffness: 400, damping: 20 }}>
-                        <Check size={16} className="text-white" strokeWidth={2.5} />
+                        <Check size={total > 6 ? 11 : 14} className="text-white" strokeWidth={2.5} />
                       </motion.div>
                     ) : (
                       <motion.span key="num" initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-                        className="text-sm font-semibold"
-                        style={{ color: active ? "rgba(255,255,255,0.95)" : "rgba(255,255,255,0.35)" }}>
+                        style={{
+                          fontSize: total > 6 ? 9 : 12,
+                          fontWeight: 600,
+                          color: active ? "rgba(255,255,255,0.95)" : "rgba(255,255,255,0.35)",
+                        }}>
                         {step.id}
                       </motion.span>
                     )}
                   </AnimatePresence>
                 </motion.div>
-                {total <= 6 && (
-                  <span className="absolute -bottom-5 text-[9px] whitespace-nowrap transition-colors duration-300"
-                    style={{
-                      color: active ? "rgba(167,139,250,0.9)" : done ? "rgba(255,255,255,0.5)" : "rgba(255,255,255,0.25)",
-                      fontWeight: active ? 600 : 400,
-                    }}>
-                    {step.label}
-                  </span>
-                )}
+
+                {/* Label — always visible */}
+                <span
+                  className="text-center leading-none transition-colors duration-300 whitespace-nowrap"
+                  style={{
+                    fontSize: total > 6 ? 7 : 9,
+                    color: active ? "rgba(167,139,250,0.95)" : done ? "rgba(255,255,255,0.55)" : "rgba(255,255,255,0.22)",
+                    fontWeight: active ? 700 : 400,
+                  }}
+                >
+                  {step.short}
+                </span>
               </div>
+
+              {/* Connector — vertically centered at circle midpoint */}
               {i < STEPS.length - 1 && (
-                <div className="relative flex-1 h-0.5 mx-0.5 overflow-hidden rounded-full bg-white/10" style={{ minWidth: 4 }}>
-                  <motion.div className="absolute inset-y-0 left-0 rounded-full"
+                <div
+                  className="relative flex-1 h-0.5 mx-0.5 overflow-hidden rounded-full bg-white/10"
+                  style={{ minWidth: 4, marginTop: circleSize / 2 }}
+                >
+                  <motion.div
+                    className="absolute inset-y-0 left-0 rounded-full"
                     animate={{ width: done ? "100%" : "0%" }}
                     transition={{ duration: 0.5, ease: "easeInOut" }}
-                    style={{ background: "linear-gradient(90deg, #a78bfa, #f472b6)" }} />
+                    style={{ background: "linear-gradient(90deg, #a78bfa, #f472b6)" }}
+                  />
                 </div>
               )}
             </div>
@@ -227,7 +251,7 @@ function SelectInput({ value, onChange, options, placeholder }: {
 
 // ─── PIN Input ────────────────────────────────────────────────────────────────
 
-function PinInput({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled?: boolean; }) {
+function PinInput({ value, onChange, disabled, error }: { value: string; onChange: (v: string) => void; disabled?: boolean; error?: boolean; }) {
   const digits = value.split("").concat(Array(4 - value.length).fill(""));
   const handleKey = (e: React.KeyboardEvent) => {
     if (disabled) return;
@@ -241,13 +265,30 @@ function PinInput({ value, onChange, disabled }: { value: string; onChange: (v: 
         const filled = i < value.length;
         return (
           <motion.div key={i}
-            animate={{ scale: filled ? [1, 1.15, 1] : 1, boxShadow: filled ? "0 0 12px rgba(167,139,250,0.5)" : "none" }}
+            animate={{
+              scale: filled ? [1, 1.12, 1] : 1,
+              boxShadow: filled
+                ? error
+                  ? "0 0 12px rgba(239,68,68,0.5)"
+                  : "0 0 12px rgba(167,139,250,0.5)"
+                : "none",
+            }}
             transition={{ duration: 0.2 }}
-            className="w-14 h-14 rounded-xl flex items-center justify-center text-2xl font-bold transition-colors duration-200"
-            style={{ background: filled ? "rgba(167,139,250,0.2)" : "rgba(255,255,255,0.05)",
-              border: filled ? "1.5px solid rgba(167,139,250,0.6)" : "1.5px solid rgba(255,255,255,0.12)",
-              opacity: disabled ? 0.4 : 1 }}>
-            {filled ? <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="w-3 h-3 rounded-full bg-purple-400" /> : null}
+            className="w-14 h-14 rounded-xl flex items-center justify-center transition-colors duration-200"
+            style={{
+              background: filled
+                ? error ? "rgba(239,68,68,0.15)" : "rgba(167,139,250,0.2)"
+                : "rgba(255,255,255,0.05)",
+              border: filled
+                ? error ? "1.5px solid rgba(239,68,68,0.6)" : "1.5px solid rgba(167,139,250,0.6)"
+                : "1.5px solid rgba(255,255,255,0.12)",
+              opacity: disabled ? 0.4 : 1,
+            }}>
+            {filled ? (
+              <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }}
+                className="w-3 h-3 rounded-full"
+                style={{ background: error ? "#f87171" : "#c084fc" }} />
+            ) : null}
           </motion.div>
         );
       })}
@@ -325,7 +366,7 @@ function StepDetails({ data, onChange }: { data: FormData; onChange: (k: keyof F
     <div className="space-y-4">
       <Field label="College Name *" icon={Building2} delay={0.05}>
         <TextInput value={data.collegeName} onChange={(v) => onChange("collegeName", v)}
-          placeholder="e.g. PSNA College of Engineering" required />
+          placeholder="e.g. PSNA College of Engineering and Technology" required />
       </Field>
       <Field label="Department *" icon={BookOpen} delay={0.1}>
         <TextInput value={data.department} onChange={(v) => onChange("department", v)}
@@ -333,7 +374,7 @@ function StepDetails({ data, onChange }: { data: FormData; onChange: (k: keyof F
       </Field>
       <Field label="Branch" icon={GraduationCap} delay={0.12}>
         <TextInput value={data.branch} onChange={(v) => onChange("branch", v)}
-          placeholder="e.g. AI & ML" />
+          placeholder="e.g. B.Tech / B.E" />
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Semester" icon={GraduationCap} delay={0.14}>
@@ -367,9 +408,29 @@ function StepDetails({ data, onChange }: { data: FormData; onChange: (k: keyof F
 // ─── Step 3: Security (PIN + Pattern + Security Question) ─────────────────────
 
 function StepSecurity({ data, onChange }: { data: FormData; onChange: (k: keyof FormData, v: string | boolean) => void; }) {
-  const pinValidation = data.pin.length === 4 ? validatePin(data.pin) : null;
-  const handleKeypadPress = (digit: string) => { if (data.pin.length < 4) onChange("pin", data.pin + digit); };
-  const handleKeypadBack  = () => { if (data.pin.length > 0) onChange("pin", data.pin.slice(0, -1)); };
+  const pinFull     = data.pin.length === 4;
+  const confirmFull = data.pinConfirm.length === 4;
+  const pinsMatch   = pinFull && confirmFull && data.pin === data.pinConfirm;
+  const pinsMismatch = pinFull && confirmFull && data.pin !== data.pinConfirm;
+  const pinValidation = pinFull ? validatePin(data.pin) : null;
+
+  // Keypad targets first empty slot: pin → pinConfirm in sequence
+  const handleKeypadPress = (digit: string) => {
+    if (!pinFull) {
+      onChange("pin", data.pin + digit);
+      // Reset confirm when PIN changes
+      if (data.pinConfirm) onChange("pinConfirm", "");
+    } else if (!confirmFull) {
+      onChange("pinConfirm", data.pinConfirm + digit);
+    }
+  };
+  const handleKeypadBack = () => {
+    if (data.pinConfirm.length > 0) {
+      onChange("pinConfirm", data.pinConfirm.slice(0, -1));
+    } else if (data.pin.length > 0) {
+      onChange("pin", data.pin.slice(0, -1));
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -399,14 +460,30 @@ function StepSecurity({ data, onChange }: { data: FormData; onChange: (k: keyof 
       {/* PIN section */}
       <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}
         className="rounded-2xl p-4 space-y-3"
-        style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)" }}>
+        style={{
+          background: pinsMatch
+            ? "rgba(52,211,153,0.05)"
+            : pinsMismatch
+            ? "rgba(239,68,68,0.05)"
+            : "rgba(255,255,255,0.03)",
+          border: pinsMatch
+            ? "1px solid rgba(52,211,153,0.3)"
+            : pinsMismatch
+            ? "1px solid rgba(239,68,68,0.3)"
+            : "1px solid rgba(255,255,255,0.07)",
+          transition: "background 0.3s, border-color 0.3s",
+        }}>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Hash size={15} className="text-purple-400" />
             <span className="text-white/80 text-sm font-medium">4-Digit PIN</span>
           </div>
           <button type="button"
-            onClick={() => { onChange("pinSkipped", !data.pinSkipped); if (!data.pinSkipped) onChange("pin", ""); }}
+            onClick={() => {
+              const skip = !data.pinSkipped;
+              onChange("pinSkipped", skip);
+              if (skip) { onChange("pin", ""); onChange("pinConfirm", ""); }
+            }}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all"
             style={{ background: data.pinSkipped ? "rgba(167,139,250,0.15)" : "rgba(255,255,255,0.06)",
               border: data.pinSkipped ? "1px solid rgba(167,139,250,0.4)" : "1px solid rgba(255,255,255,0.1)",
@@ -414,14 +491,75 @@ function StepSecurity({ data, onChange }: { data: FormData; onChange: (k: keyof 
             {data.pinSkipped ? "Skipped" : "Skip PIN"}
           </button>
         </div>
+
         <AnimatePresence>
           {!data.pinSkipped && (
             <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }} className="space-y-3">
-              <p className="text-white/40 text-xs text-center">Enter a 4-digit PIN using the keypad below</p>
-              <PinInput value={data.pin} onChange={(v) => onChange("pin", v)} disabled={false} />
-              <NumericKeypad onNumberPress={handleKeypadPress} onBackspace={handleKeypadBack} disabled={data.pin.length >= 4} />
-              {data.pin.length === 4 && pinValidation && (
+              exit={{ opacity: 0, height: 0 }} className="space-y-4 overflow-hidden">
+
+              {/* ── Enter PIN ── */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-white/55 text-xs font-medium">Enter PIN</p>
+                  {pinFull && (
+                    <motion.span initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }}
+                      className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
+                      style={{ background: "rgba(167,139,250,0.15)", color: "rgba(167,139,250,0.9)" }}>
+                      ✓ entered
+                    </motion.span>
+                  )}
+                </div>
+                <PinInput value={data.pin} onChange={(v) => { onChange("pin", v); onChange("pinConfirm", ""); }} disabled={pinFull} />
+              </div>
+
+              {/* ── Confirm PIN (shown after primary is complete) ── */}
+              <AnimatePresence>
+                {pinFull && (
+                  <motion.div
+                    key="confirm-row"
+                    initial={{ opacity: 0, y: -8, height: 0 }}
+                    animate={{ opacity: 1, y: 0, height: "auto" }}
+                    exit={{ opacity: 0, y: -8, height: 0 }}
+                    className="space-y-2 overflow-hidden"
+                  >
+                    <div className="flex items-center justify-between">
+                      <p className="text-white/55 text-xs font-medium">Confirm PIN</p>
+                      <AnimatePresence mode="wait">
+                        {pinsMatch && (
+                          <motion.span key="match" initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }}
+                            className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
+                            style={{ background: "rgba(52,211,153,0.15)", color: "rgba(52,211,153,0.9)" }}>
+                            ✓ PINs match
+                          </motion.span>
+                        )}
+                        {pinsMismatch && (
+                          <motion.span key="mismatch" initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }}
+                            className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
+                            style={{ background: "rgba(239,68,68,0.15)", color: "rgba(239,68,68,0.9)" }}>
+                            ✗ PINs don't match
+                          </motion.span>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                    <PinInput
+                      value={data.pinConfirm}
+                      onChange={(v) => onChange("pinConfirm", v)}
+                      disabled={false}
+                      error={pinsMismatch}
+                    />
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* Shared keypad */}
+              <NumericKeypad
+                onNumberPress={handleKeypadPress}
+                onBackspace={handleKeypadBack}
+                disabled={pinFull && confirmFull}
+              />
+
+              {/* Strength meter */}
+              {pinFull && pinValidation && (
                 <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="space-y-1.5">
                   <div className="h-1.5 bg-white/10 rounded-full overflow-hidden">
                     <motion.div className={`h-full rounded-full ${getPinStrengthBg(pinValidation.strength)}`}
@@ -435,7 +573,7 @@ function StepSecurity({ data, onChange }: { data: FormData; onChange: (k: keyof 
         </AnimatePresence>
       </motion.div>
 
-      {/* Security Question (from V2) */}
+      {/* Security Question */}
       <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 }}
         className="rounded-2xl p-4 space-y-3"
         style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)" }}>
@@ -620,9 +758,94 @@ function StepPreferences({ data, onChange }: {
   );
 }
 
+// ─── Legal Checkbox ───────────────────────────────────────────────────────────
+
+function LegalCheckbox({
+  checked, onChange, label, linkLabel, onLinkClick, error,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+  linkLabel: string;
+  onLinkClick: () => void;
+  error?: boolean;
+}) {
+  return (
+    <motion.div
+      animate={{ x: error && !checked ? [0, -4, 4, -4, 0] : 0 }}
+      transition={{ duration: 0.35 }}
+      className="flex items-start gap-3"
+    >
+      <motion.button
+        type="button"
+        role="checkbox"
+        aria-checked={checked}
+        aria-label={`${label} — ${linkLabel}`}
+        whileTap={{ scale: 0.88 }}
+        onClick={() => onChange(!checked)}
+        className="flex-shrink-0 w-6 h-6 rounded-lg mt-0.5 flex items-center justify-center transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+        style={{
+          background: checked
+            ? "linear-gradient(135deg, #a78bfa, #f472b6)"
+            : error
+            ? "rgba(239,68,68,0.12)"
+            : "rgba(255,255,255,0.06)",
+          border: checked
+            ? "none"
+            : error
+            ? "1.5px solid rgba(239,68,68,0.5)"
+            : "1.5px solid rgba(255,255,255,0.18)",
+          boxShadow: checked ? "0 0 14px rgba(167,139,250,0.45)" : "none",
+        }}
+      >
+        <AnimatePresence mode="wait">
+          {checked && (
+            <motion.div
+              key="check"
+              initial={{ scale: 0, rotate: -20, opacity: 0 }}
+              animate={{ scale: 1, rotate: 0,   opacity: 1 }}
+              exit={{   scale: 0, rotate: 20,   opacity: 0 }}
+              transition={{ type: "spring", stiffness: 460, damping: 22 }}
+            >
+              <Check size={13} className="text-white" strokeWidth={3} />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.button>
+
+      <p className="text-sm text-white/65 leading-relaxed select-none">
+        {label}{" "}
+        <button
+          type="button"
+          onClick={onLinkClick}
+          className="font-semibold underline underline-offset-2 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-purple-400 rounded"
+          style={{ color: "rgba(167,139,250,0.9)" }}
+          onMouseEnter={(e) => (e.currentTarget.style.color = "rgba(244,114,182,0.95)")}
+          onMouseLeave={(e) => (e.currentTarget.style.color = "rgba(167,139,250,0.9)")}
+        >
+          {linkLabel}
+        </button>
+      </p>
+    </motion.div>
+  );
+}
+
 // ─── Step 6: Review ───────────────────────────────────────────────────────────
 
-function StepConfirmation({ data, onEdit }: { data: FormData; onEdit: (step: number) => void; }) {
+function StepConfirmation({
+  data, onEdit, acceptedTerms, acceptedPrivacy, onAcceptTerms, onAcceptPrivacy, showErrors,
+}: {
+  data:            FormData;
+  onEdit:          (step: number) => void;
+  acceptedTerms:   boolean;
+  acceptedPrivacy: boolean;
+  onAcceptTerms:   (v: boolean) => void;
+  onAcceptPrivacy: (v: boolean) => void;
+  showErrors:      boolean;
+}) {
+  const [showTermsModal,   setShowTermsModal]   = useState(false);
+  const [showPrivacyModal, setShowPrivacyModal] = useState(false);
+
   const existingUser = (() => { try { return JSON.parse(localStorage.getItem("user") ?? "{}"); } catch { return {}; } })();
   const sections = [
     {
@@ -659,6 +882,9 @@ function StepConfirmation({ data, onEdit }: { data: FormData; onEdit: (step: num
       ],
     },
   ];
+
+  const bothAccepted = acceptedTerms && acceptedPrivacy;
+
   return (
     <div className="space-y-4">
       {/* Show basic account info from Login */}
@@ -697,6 +923,128 @@ function StepConfirmation({ data, onEdit }: { data: FormData; onEdit: (step: num
           </div>
         </motion.div>
       ))}
+
+      {/* ── Legal Acceptance ── */}
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.4 }}
+        className="rounded-2xl p-4 space-y-4"
+        style={{
+          background: bothAccepted
+            ? "rgba(167,139,250,0.07)"
+            : showErrors
+            ? "rgba(239,68,68,0.06)"
+            : "rgba(255,255,255,0.04)",
+          border: bothAccepted
+            ? "1px solid rgba(167,139,250,0.3)"
+            : showErrors
+            ? "1px solid rgba(239,68,68,0.3)"
+            : "1px solid rgba(255,255,255,0.08)",
+          transition: "background 0.3s, border-color 0.3s",
+        }}
+      >
+        {/* Header */}
+        <div className="flex items-center gap-2">
+          <span className="text-base">📋</span>
+          <p className="text-white/85 text-sm font-semibold">Legal Agreements</p>
+          {bothAccepted && (
+            <motion.div
+              initial={{ scale: 0 }}
+              animate={{ scale: 1 }}
+              className="ml-auto w-5 h-5 rounded-full flex items-center justify-center"
+              style={{ background: "linear-gradient(135deg, #a78bfa, #f472b6)" }}
+            >
+              <Check size={11} className="text-white" strokeWidth={3} />
+            </motion.div>
+          )}
+        </div>
+        <p className="text-white/40 text-xs -mt-1">
+          Please review and accept both documents to continue.
+        </p>
+
+        {/* Validation message */}
+        <AnimatePresence>
+          {showErrors && !bothAccepted && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs"
+              style={{ background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.25)" }}
+            >
+              <span>⚠️</span>
+              <span className="text-red-300">You must accept both agreements to create your account.</span>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Terms row */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <p className="text-white/55 text-xs font-medium uppercase tracking-widest">Terms & Conditions</p>
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.06 }}
+              whileTap={{ scale: 0.95 }}
+              onClick={() => setShowTermsModal(true)}
+              className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all"
+              style={{
+                background: "rgba(167,139,250,0.12)",
+                border: "1px solid rgba(167,139,250,0.3)",
+                color: "rgba(167,139,250,0.9)",
+              }}
+              aria-label="Read Terms & Conditions"
+            >
+              Read
+            </motion.button>
+          </div>
+          <LegalCheckbox
+            checked={acceptedTerms}
+            onChange={onAcceptTerms}
+            label="I agree to the"
+            linkLabel="Terms & Conditions"
+            onLinkClick={() => setShowTermsModal(true)}
+            error={showErrors && !acceptedTerms}
+          />
+        </div>
+
+        <div className="h-px bg-white/6" />
+
+        {/* Privacy row */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <p className="text-white/55 text-xs font-medium uppercase tracking-widest">Privacy Policy</p>
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.06 }}
+              whileTap={{ scale: 0.95 }}
+              onClick={() => setShowPrivacyModal(true)}
+              className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all"
+              style={{
+                background: "rgba(167,139,250,0.12)",
+                border: "1px solid rgba(167,139,250,0.3)",
+                color: "rgba(167,139,250,0.9)",
+              }}
+              aria-label="Read Privacy Policy"
+            >
+              Read
+            </motion.button>
+          </div>
+          <LegalCheckbox
+            checked={acceptedPrivacy}
+            onChange={onAcceptPrivacy}
+            label="I agree to the"
+            linkLabel="Privacy Policy"
+            onLinkClick={() => setShowPrivacyModal(true)}
+            error={showErrors && !acceptedPrivacy}
+          />
+        </div>
+      </motion.div>
+
+      {/* Legal modals */}
+      <TermsAndConditions open={showTermsModal}   onClose={() => setShowTermsModal(false)}   />
+      <PrivacyPolicy      open={showPrivacyModal} onClose={() => setShowPrivacyModal(false)} />
     </div>
   );
 }
@@ -798,11 +1146,14 @@ function NavButton({ onClick, disabled, variant, children }: {
 
 export function SignUp() {
   const navigate = useNavigate();
-  const [step, setStep]           = useState(1);
-  const [direction, setDirection] = useState(1);
-  const [data, setData]           = useState<FormData>(INITIAL_DATA);
-  const [completed, setCompleted] = useState(false);
-  const [showTrack3, setShowTrack3] = useState(false);
+  const [step, setStep]                   = useState(1);
+  const [direction, setDirection]         = useState(1);
+  const [data, setData]                   = useState<FormData>(INITIAL_DATA);
+  const [completed, setCompleted]         = useState(false);
+  const [showTrack3, setShowTrack3]       = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
+  const [showLegalErrors, setShowLegalErrors] = useState(false);
 
   // ✅ Guard: if setup already done redirect to app
   useEffect(() => {
@@ -846,20 +1197,27 @@ export function SignUp() {
           tutorPhone:  data.tutorPhone,
         }));
         return true;
-      case 3: // Security
-        if (!data.pinSkipped && data.pin.length === 4) {
+      case 3: // Security — PIN confirmation required
+        if (!data.pinSkipped && data.pin.length > 0) {
+          if (data.pin.length < 4) { toast.error("Enter all 4 PIN digits or skip PIN"); return false; }
           const pv = validatePin(data.pin);
           if (!pv.isValid) { toast.error(pv.message); return false; }
-        }
-        if (!data.pinSkipped && data.pin.length > 0 && data.pin.length < 4) {
-          toast.error("Enter all 4 PIN digits or skip PIN"); return false;
+          if (data.pinConfirm.length < 4) { toast.error("Please confirm your PIN"); return false; }
+          if (data.pin !== data.pinConfirm) { toast.error("PINs do not match — please re-enter"); return false; }
         }
         return true;
       case 4: // Timetable
         if (!data.timetableChoice) { toast.error("Please choose a timetable option"); return false; }
         return true;
       case 5: return true; // Preferences
-      case 6: return true; // Review
+      case 6: // Review + Legal
+        if (!acceptedTerms || !acceptedPrivacy) {
+          setShowLegalErrors(true);
+          toast.error("Please accept both legal agreements to continue");
+          return false;
+        }
+        setShowLegalErrors(false);
+        return true;
       default: return true;
     }
   };
@@ -883,22 +1241,32 @@ export function SignUp() {
   };
 
   const handleComplete = () => {
-    // ✅ Merge preferences into existing user (name/email/password already saved by Login)
+    // ✅ Merge preferences + legal acceptance into existing user
     const existingUser = (() => { try { return JSON.parse(localStorage.getItem("user") ?? "{}"); } catch { return {}; } })();
+    const acceptedAt   = new Date().toISOString();
     localStorage.setItem("user", JSON.stringify({
       ...existingUser,
-      companion:        data.companion,
-      animationQuality: data.animationQuality,
-      theme:            data.theme,
+      companion:            data.companion,
+      animationQuality:     data.animationQuality,
+      theme:                data.theme,
+      // Legal acceptance (required)
+      acceptedTerms:        true,
+      acceptedPrivacyPolicy: true,
+      acceptedAt,
+      acceptedVersion:      CURRENT_APP_VERSION,
       // ✅ Security question from V2
       ...(data.securityQuestion && data.securityAnswer ? {
-        securityQuestion:    data.securityQuestion,
-        securityAnswerHash:  hashSecurityAnswer(data.securityAnswer),
+        securityQuestion:   data.securityQuestion,
+        securityAnswerHash: hashSecurityAnswer(data.securityAnswer),
       } : {}),
     }));
 
-    // Save PIN
-    if (!data.pinSkipped && data.pin.length === 4) {
+    // Persist acceptance separately for quick lookup
+    localStorage.setItem("legalAcceptedAt",      acceptedAt);
+    localStorage.setItem("legalAcceptedVersion", CURRENT_APP_VERSION);
+
+    // Save PIN (only if confirmed and matching)
+    if (!data.pinSkipped && data.pin.length === 4 && data.pin === data.pinConfirm) {
       localStorage.setItem("userPin", data.pin);
     } else {
       localStorage.removeItem("userPin");
@@ -1003,7 +1371,17 @@ export function SignUp() {
                 {step === 3 && <StepSecurity data={data} onChange={updateField} />}
                 {step === 4 && <StepTimetable data={data} onChange={updateField} />}
                 {step === 5 && <StepPreferences data={data} onChange={(k, v) => updateField(k, v)} />}
-                {step === 6 && <StepConfirmation data={data} onEdit={handleEdit} />}
+                {step === 6 && (
+                  <StepConfirmation
+                    data={data}
+                    onEdit={handleEdit}
+                    acceptedTerms={acceptedTerms}
+                    acceptedPrivacy={acceptedPrivacy}
+                    onAcceptTerms={setAcceptedTerms}
+                    onAcceptPrivacy={setAcceptedPrivacy}
+                    showErrors={showLegalErrors}
+                  />
+                )}
                 {step === 7 && <StepCompletion name={userName || "there"} />}
               </motion.div>
             </AnimatePresence>
