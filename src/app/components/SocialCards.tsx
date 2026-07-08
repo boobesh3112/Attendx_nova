@@ -45,7 +45,7 @@ const socialLinks: SocialLink[] = [
   },
   {
     platform: "Discord",
-    handle:   "boobesh3112",
+    handle:   "boobesh J",
     url:      "https://discord.com/users/boobesh1231",
     color:    "#5865F2",
     gradient: "from-indigo-500 to-violet-700",
@@ -69,7 +69,7 @@ const socialLinks: SocialLink[] = [
   },
   {
     platform: "Telegram",
-    handle:   "t.me/gangster_gaming_yt",
+    handle:   "Boobesh J",
     url:      "https://t.me/gangster_gaming_yt",
     color:    "#0088cc",
     gradient: "from-cyan-400 to-blue-500",
