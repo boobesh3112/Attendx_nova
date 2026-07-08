@@ -1579,9 +1579,16 @@ function BackupModal({ onClose }: { onClose: () => void }) {
 
 function RestoreModal({ onClose }: { onClose: () => void }) {
   const [isLoading, setIsLoading] = useState(false);
-  const [success, setSuccess] = useState(false);
+  const [success, setSuccess]     = useState(false);
+  const fileInputRef              = useRef<HTMLInputElement>(null);
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const openFilePicker = () => {
+    // Reset value so the same file can be re-selected after an error
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    fileInputRef.current?.click();
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setIsLoading(true);
@@ -1596,8 +1603,12 @@ function RestoreModal({ onClose }: { onClose: () => void }) {
         setTimeout(() => { onClose(); }, 1500);
       } else {
         setIsLoading(false);
-        toast.error("Failed to restore backup"); haptics.error(); sounds.playError();
+        toast.error("Invalid or corrupted backup file."); haptics.error(); sounds.playError();
       }
+    };
+    reader.onerror = () => {
+      setIsLoading(false);
+      toast.error("Could not read the file. Please try again.");
     };
     reader.readAsText(file);
   };
@@ -1611,7 +1622,7 @@ function RestoreModal({ onClose }: { onClose: () => void }) {
             <CheckCircle size={40} className="text-white" />
           </motion.div>
           <p className="text-white font-bold text-xl">Backup Restored!</p>
-          <p className="text-white/60 text-sm mt-2">Reloading app...</p>
+          <p className="text-white/60 text-sm mt-2">Reloading app…</p>
         </div>
       </ModalWrapper>
     );
@@ -1619,15 +1630,36 @@ function RestoreModal({ onClose }: { onClose: () => void }) {
 
   return (
     <ModalWrapper onClose={onClose} title="Restore Data">
+      {/* Hidden file input — triggered imperatively to guarantee file picker opens */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json"
+        onChange={handleFileChange}
+        className="hidden"
+        aria-hidden="true"
+      />
+
       <div className="text-center py-6">
-        {isLoading ? <LoadingSpinner message="Restoring backup..." size="lg" /> : (
+        {isLoading ? (
+          <LoadingSpinner message="Restoring backup…" size="lg" />
+        ) : (
           <>
             <AnimatedIcon icon={Upload} size={64} iconCls="text-white/50 mx-auto mb-4" anim="float" />
-            <p className="text-white/60 mb-6 text-sm leading-relaxed">Restore your data from a previous backup file.</p>
-            <label className="w-full cursor-pointer">
-              <UploadButton label="Select Backup File" onClick={() => {}} className="w-full justify-center pointer-events-none" />
-              <input type="file" accept=".json" onChange={handleFileChange} className="hidden" />
-            </label>
+            <p className="text-white/60 mb-6 text-sm leading-relaxed">
+              Select a <span className="text-white/80 font-medium">.json</span> backup file exported from AttendX.
+            </p>
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.03 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={openFilePicker}
+              className="w-full py-3.5 rounded-2xl font-semibold text-white flex items-center justify-center gap-2"
+              style={{ background: "linear-gradient(135deg, #a78bfa, #f472b6)", boxShadow: "0 4px 20px rgba(167,139,250,0.35)" }}
+            >
+              <Upload size={18} />
+              Select Backup File
+            </motion.button>
           </>
         )}
       </div>
