@@ -418,19 +418,12 @@ export function Login() {
                         className="w-full py-4 bg-white text-purple-600 rounded-xl font-semibold hover:bg-white/90 transition-all disabled:opacity-70 disabled:cursor-not-allowed">
                         {isLoading ? <LoadingSpinner size="sm" /> : "Login"}
                       </motion.button>
-                      {/* Forgot Password — only shown if account has security question */}
-                      {(() => {
-                        try {
-                          const u = JSON.parse(localStorage.getItem("user") ?? "{}");
-                          return u.securityQuestion ? (
-                            <motion.button type="button" whileTap={{ scale: 0.97 }}
-                              onClick={() => setShowForgotPassword(true)}
-                              className="w-full text-center text-white/45 text-sm hover:text-white/70 transition-colors mt-1">
-                              Forgot Password?
-                            </motion.button>
-                          ) : null;
-                        } catch { return null; }
-                      })()}
+                      {/* Forgot Password — always visible */}
+                      <motion.button type="button" whileTap={{ scale: 0.97 }}
+                        onClick={() => setShowForgotPassword(true)}
+                        className="w-full text-center text-white/45 text-sm hover:text-white/70 transition-colors mt-1">
+                        Forgot Password?
+                      </motion.button>
                     </motion.form>
                   )}
 
@@ -603,10 +596,11 @@ export function Login() {
                   <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.1 }}>
                     <label className="block text-white/90 mb-2">Full Name</label>
                     <input type="text" required value={signupData.name}
-                      onChange={e => setSignupData({ ...signupData, name: e.target.value })}
+                      onChange={e => setSignupData({ ...signupData, name: e.target.value.slice(0, 16) })}
+                      maxLength={16}
                       onFocus={() => setFocusedField("name")} onBlur={() => setFocusedField(null)}
                       className="w-full px-4 py-3 rounded-xl glass text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-white/50"
-                      placeholder="Enter your full name" />
+                      placeholder="Enter your full name (max 16 chars)" />
                   </motion.div>
 
                   <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.15 }}>
