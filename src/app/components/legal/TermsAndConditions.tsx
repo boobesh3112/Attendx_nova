@@ -141,7 +141,7 @@ const SECTIONS: LegalSection[] = [
   },
 ];
 
-// ─── Component ────────────────────────────────────────────────────────────────
+// ─── Component ──────────────────────────────────────────────────────────────
 
 interface TermsAndConditionsProps {
   open:    boolean;
