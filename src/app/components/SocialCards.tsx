@@ -23,7 +23,7 @@ interface SocialLink {
   url:      string;
   color:    string;
   gradient: string;
-  icon:     string;
+  gifFile:  string;   // filename under /platforms/, e.g. "instagram.gif"
 }
 
 const socialLinks: SocialLink[] = [
@@ -33,7 +33,7 @@ const socialLinks: SocialLink[] = [
     url:      "https://www.instagram.com/_boobesh._?igsh=aGFucWRzMm9ocnQ4",
     color:    "#E1306C",
     gradient: "from-purple-500 via-pink-500 to-orange-400",
-    icon:     "📸",
+    gifFile:  "instagram.gif",
   },
   {
     platform: "GitHub",
@@ -41,7 +41,15 @@ const socialLinks: SocialLink[] = [
     url:      "https://github.com/boobesh3112",
     color:    "#6e40c9",
     gradient: "from-gray-700 to-gray-900",
-    icon:     "💻",
+    gifFile:  "github.gif",
+  },
+  {
+    platform: "Discord",
+    handle:   "boobesh3112",
+    url:      "https://discord.com/users/boobesh1231",
+    color:    "#5865F2",
+    gradient: "from-indigo-500 to-violet-700",
+    gifFile:  "discord.gif",
   },
   {
     platform: "LinkedIn",
@@ -49,7 +57,7 @@ const socialLinks: SocialLink[] = [
     url:      "https://www.linkedin.com/in/boobesh-j-a904b6380",
     color:    "#0077B5",
     gradient: "from-blue-600 to-blue-800",
-    icon:     "💼",
+    gifFile:  "linkedin.gif",
   },
   {
     platform: "Twitter / X",
@@ -57,7 +65,7 @@ const socialLinks: SocialLink[] = [
     url:      "https://x.com/boobeshj_07",
     color:    "#1DA1F2",
     gradient: "from-sky-400 to-blue-600",
-    icon:     "🐦",
+    gifFile:  "twitter.gif",
   },
   {
     platform: "Telegram",
@@ -65,7 +73,7 @@ const socialLinks: SocialLink[] = [
     url:      "https://t.me/gangster_gaming_yt",
     color:    "#0088cc",
     gradient: "from-cyan-400 to-blue-500",
-    icon:     "✈️",
+    gifFile:  "telegram.gif",
   },
   {
     platform: "Threads",
@@ -73,7 +81,7 @@ const socialLinks: SocialLink[] = [
     url:      "https://www.threads.com/@_boobesh._",
     color:    "#888",
     gradient: "from-gray-700 to-gray-950",
-    icon:     "🧵",
+    gifFile:  "threads.gif",
   },
   {
     platform: "Facebook",
@@ -81,7 +89,7 @@ const socialLinks: SocialLink[] = [
     url:      "https://www.facebook.com/share/1BRdJUjoKq/",
     color:    "#1877F2",
     gradient: "from-blue-500 to-blue-700",
-    icon:     "👥",
+    gifFile:  "facebook.gif",
   },
 ];
 
@@ -168,14 +176,20 @@ function SocialCard({
 
           {/* Content */}
           <div className="relative z-10 h-full flex flex-col items-center justify-center gap-3 px-4 text-white">
-            {/* Icon */}
-            <motion.span
-              animate={active ? { scale: [1, 1.12, 1] } : {}}
-              transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-              style={{ fontSize: 44, lineHeight: 1 }}
+            {/* GIF icon */}
+            <motion.div
+              animate={active ? { scale: [1, 1.08, 1] } : {}}
+              transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
+              className="w-14 h-14 rounded-2xl overflow-hidden flex items-center justify-center"
+              style={{ background: "rgba(255,255,255,0.15)", backdropFilter: "blur(4px)" }}
             >
-              {link.icon}
-            </motion.span>
+              <img
+                src={`/platforms/${link.gifFile}`}
+                alt={link.platform}
+                className="w-10 h-10 object-contain"
+                draggable={false}
+              />
+            </motion.div>
 
             {/* Platform name */}
             <div className="text-center">
