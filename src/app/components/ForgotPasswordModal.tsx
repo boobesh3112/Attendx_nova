@@ -110,10 +110,40 @@ export function ForgotPasswordModal({ isOpen, onClose, onSuccess }: ForgotPasswo
 
   const handleClose = () => { reset(); onClose(); };
 
-  if (!question) return null;
-
   return (
     <BottomSheet isOpen={isOpen} onClose={handleClose} title="Reset Password" size="md" zIndex={250}>
+      {/* No security question set */}
+      {!question && (
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="space-y-4 text-center py-4"
+        >
+          <div className="w-14 h-14 mx-auto rounded-full flex items-center justify-center"
+            style={{ background: "rgba(167,139,250,0.15)", border: "1px solid rgba(167,139,250,0.3)" }}>
+            <ShieldCheck size={24} className="text-purple-400" />
+          </div>
+          <div className="space-y-2">
+            <p className="text-white font-semibold">No recovery method set up</p>
+            <p className="text-white/50 text-sm leading-relaxed">
+              You haven't set a security question yet. Go to{" "}
+              <span className="text-purple-300 font-medium">Profile → Security → Security Question</span>
+              {" "}to set one up for future recovery.
+            </p>
+          </div>
+          <motion.button
+            whileTap={{ scale: 0.97 }}
+            onClick={onClose}
+            className="w-full py-3 rounded-2xl font-semibold text-white"
+            style={{ background: "linear-gradient(135deg,#a78bfa,#f472b6)" }}
+          >
+            Got it
+          </motion.button>
+        </motion.div>
+      )}
+
+      {/* Has security question — full flow */}
+      {question && (
       <AnimatePresence mode="wait">
 
         {/* Stage 1: Security question */}
@@ -225,6 +255,7 @@ export function ForgotPasswordModal({ isOpen, onClose, onSuccess }: ForgotPasswo
         )}
 
       </AnimatePresence>
+      )}
     </BottomSheet>
   );
 }
