@@ -5,7 +5,7 @@ import {
   Upload, Volume2, VolumeX, Vibrate, Edit, Eye, EyeOff, X,
   CheckCircle, Archive, Clock, Camera, AlertTriangle, User,
   Phone, GraduationCap, BookOpen, Scan, Zap, Copy, ExternalLink,
-  Sparkles, Timer, HelpCircle, Star, Pin, Heart, Bell, BellOff, Fingerprint, Share2, HardDrive,
+  Sparkles, Timer, HelpCircle, Star, Pin, Heart, Bell, BellOff, Fingerprint, Share2, HardDrive, ShieldCheck, Key,
 } from "lucide-react";
 import { AnimatedIcon } from "../components/AnimatedIcon";
 import { toast } from "sonner";
@@ -327,6 +327,20 @@ export function Profile() {
         <div ref={changePasswordCardRef}>
           <SettingCard icon={Lock} title="Change Password" description="Update your account password" onClick={() => openSheet("changePassword", changePasswordCardRef)} />
         </div>
+        {(() => {
+          try {
+            const u = JSON.parse(localStorage.getItem("user") ?? "{}");
+            const hasQ = !!u.securityQuestion;
+            return (
+              <SettingCard
+                icon={ShieldCheck}
+                title={hasQ ? "Security Question" : "Set Security Question"}
+                description={hasQ ? `Active: ${u.securityQuestion.slice(0, 40)}…` : "Set a recovery question for Forgot Password"}
+                onClick={() => openSheet("securityQuestion")}
+              />
+            );
+          } catch { return null; }
+        })()}
         <SettingCard
           icon={Smartphone}
           title={localStorage.getItem("userPin") ? "Change PIN" : "Set PIN"}
@@ -689,6 +703,7 @@ export function Profile() {
         {showModal === "changePassword" && <ChangePasswordModal onClose={() => setShowModal(null)} />}
         {showModal === "changePIN" && <ChangePINModal onClose={() => setShowModal(null)} />}
         {showModal === "changePattern" && <PatternSetupModal onClose={() => setShowModal(null)} />}
+        {showModal === "securityQuestion" && <SecurityQuestionModal onClose={() => setShowModal(null)} />}
         {showModal === "help" && <HelpCenterModal onClose={() => setShowModal(null)} />}
         {showModal === "editProfile" && <EditProfileModal onClose={() => setShowModal(null)} />}
         {showModal === "backup" && <BackupModal onClose={() => setShowModal(null)} />}
@@ -714,6 +729,167 @@ export function Profile() {
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return <h3 className="text-sm font-semibold text-white/50 uppercase tracking-widest px-1">{children}</h3>;
+}
+
+// ─── Security Question Modal ──────────────────────────────────────────────────
+
+const SECURITY_QUESTIONS_PROFILE = [
+  "What was the name of your first pet?",
+  "What city were you born in?",
+  "What is your mother's maiden name?",
+  "What was the name of your primary school?",
+  "What is your oldest sibling's middle name?",
+  "What was your childhood nickname?",
+  "What street did you grow up on?",
+];
+
+function simpleHashProfile(s: string): string {
+  const lower = s.toLowerCase().trim();
+  let h = 0;
+  for (let i = 0; i < lower.length; i++) {
+    h = (Math.imul(31, h) + lower.charCodeAt(i)) | 0;
+  }
+  return h.toString(36);
+}
+
+function SecurityQuestionModal({ onClose }: { onClose: () => void }) {
+  const getUser = () => { try { return JSON.parse(localStorage.getItem("user") ?? "{}"); } catch { return {}; } };
+  const user = getUser();
+
+  const [mode, setMode]       = useState<"view" | "edit" | "remove">(user.securityQuestion ? "view" : "edit");
+  const [question, setQ]      = useState(user.securityQuestion ?? "");
+  const [answer, setAnswer]   = useState("");
+  const [verifyAns, setVAns]  = useState("");
+  const [error, setError]     = useState("");
+  const [done, setDone]       = useState(false);
+
+  const hasExisting = !!getUser().securityQuestion;
+
+  const handleSave = () => {
+    if (!question) { setError("Please select a question."); return; }
+    if (!answer.trim() || answer.trim().length < 2) { setError("Please enter an answer (min 2 chars)."); return; }
+    const updated = { ...getUser(), securityQuestion: question, securityAnswerHash: simpleHashProfile(answer) };
+    localStorage.setItem("user", JSON.stringify(updated));
+    sounds.playSuccess(); haptics.success();
+    setDone(true);
+    setTimeout(onClose, 1500);
+  };
+
+  const handleRemove = () => {
+    if (hasExisting && verifyAns) {
+      const u = getUser();
+      if (simpleHashProfile(verifyAns) !== u.securityAnswerHash) {
+        setError("Incorrect answer. Cannot remove."); return;
+      }
+    }
+    const updated = { ...getUser() };
+    delete updated.securityQuestion;
+    delete updated.securityAnswerHash;
+    localStorage.setItem("user", JSON.stringify(updated));
+    sounds.playSuccess(); haptics.success();
+    toast.success("Security question removed.");
+    onClose();
+  };
+
+  return (
+    <BottomSheet isOpen onClose={onClose} title="Security Question" size="md" zIndex={250}>
+      <AnimatePresence mode="wait">
+        {done ? (
+          <motion.div key="done" initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }}
+            className="text-center py-8 space-y-3">
+            <div className="w-16 h-16 mx-auto rounded-full flex items-center justify-center"
+              style={{ background: "linear-gradient(135deg,#a78bfa,#f472b6)" }}>
+              <CheckCircle size={28} className="text-white" />
+            </div>
+            <p className="text-white font-bold text-lg">Saved!</p>
+            <p className="text-white/50 text-sm">Your security question has been updated.</p>
+          </motion.div>
+        ) : mode === "view" ? (
+          <motion.div key="view" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-4">
+            <div className="glass rounded-2xl p-4 space-y-2">
+              <p className="text-white/50 text-xs font-semibold uppercase tracking-widest">Current Question</p>
+              <p className="text-white text-sm leading-relaxed">{user.securityQuestion}</p>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <motion.button whileTap={{ scale: 0.97 }} onClick={() => setMode("edit")}
+                className="py-3 rounded-2xl font-semibold text-white text-sm"
+                style={{ background: "linear-gradient(135deg,#a78bfa,#f472b6)" }}>
+                Change
+              </motion.button>
+              <motion.button whileTap={{ scale: 0.97 }} onClick={() => setMode("remove")}
+                className="py-3 rounded-2xl font-semibold text-sm border border-red-500/40 text-red-400">
+                Remove
+              </motion.button>
+            </div>
+          </motion.div>
+        ) : mode === "remove" ? (
+          <motion.div key="remove" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-4">
+            <div className="flex items-center gap-3 p-4 rounded-2xl"
+              style={{ background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.25)" }}>
+              <AlertTriangle size={18} className="text-red-400 flex-shrink-0" />
+              <p className="text-sm text-white/70">Verify your current answer to remove the security question.</p>
+            </div>
+            <div>
+              <label className="block text-white/60 text-xs font-semibold uppercase tracking-widest mb-1.5">Your Current Answer</label>
+              <input value={verifyAns} onChange={e => { setVAns(e.target.value); setError(""); }}
+                placeholder="Enter your answer to confirm"
+                className="w-full px-4 py-3 rounded-xl glass text-white text-sm placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-red-400/40" />
+            </div>
+            {error && <p className="text-red-400 text-xs flex items-center gap-1.5"><AlertTriangle size={12} />{error}</p>}
+            <div className="grid grid-cols-2 gap-3">
+              <motion.button whileTap={{ scale: 0.97 }} onClick={() => { setMode("view"); setError(""); }}
+                className="py-3 rounded-2xl font-semibold text-white/60 text-sm glass">Cancel</motion.button>
+              <motion.button whileTap={{ scale: 0.97 }} onClick={handleRemove}
+                className="py-3 rounded-2xl font-semibold text-sm text-white border border-red-500/40"
+                style={{ background: "rgba(239,68,68,0.15)" }}>Remove</motion.button>
+            </div>
+          </motion.div>
+        ) : (
+          <motion.div key="edit" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-4">
+            {hasExisting && (
+              <div className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs"
+                style={{ background: "rgba(167,139,250,0.1)", border: "1px solid rgba(167,139,250,0.2)" }}>
+                <Key size={12} className="text-purple-400 flex-shrink-0" />
+                <span className="text-white/60">Changing your security question will replace the existing one.</span>
+              </div>
+            )}
+            <div>
+              <label className="block text-white/60 text-xs font-semibold uppercase tracking-widest mb-1.5">Security Question</label>
+              <select value={question} onChange={e => { setQ(e.target.value); setError(""); }}
+                className="w-full px-4 py-3 rounded-xl glass text-white text-sm focus:outline-none focus:ring-2 focus:ring-purple-400/40 appearance-none"
+                style={{ color: question ? "white" : "rgba(255,255,255,0.35)" }}>
+                <option value="" style={{ background: "#1a0a2e", color: "rgba(255,255,255,0.4)" }}>Choose a question…</option>
+                {SECURITY_QUESTIONS_PROFILE.map(q => (
+                  <option key={q} value={q} style={{ background: "#1a0a2e", color: "white" }}>{q}</option>
+                ))}
+              </select>
+            </div>
+            {question && (
+              <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }}>
+                <label className="block text-white/60 text-xs font-semibold uppercase tracking-widest mb-1.5">Your Answer</label>
+                <input value={answer} onChange={e => { setAnswer(e.target.value); setError(""); }}
+                  placeholder="Enter your answer (case-insensitive)"
+                  className="w-full px-4 py-3 rounded-xl glass text-white text-sm placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-purple-400/40" />
+              </motion.div>
+            )}
+            {error && <p className="text-red-400 text-xs flex items-center gap-1.5"><AlertTriangle size={12} />{error}</p>}
+            <div className="grid grid-cols-2 gap-3">
+              {hasExisting && (
+                <motion.button whileTap={{ scale: 0.97 }} onClick={() => { setMode("view"); setError(""); }}
+                  className="py-3 rounded-2xl font-semibold text-white/60 text-sm glass">Cancel</motion.button>
+              )}
+              <motion.button whileTap={{ scale: 0.97 }} onClick={handleSave}
+                disabled={!question || !answer.trim()}
+                className="py-3 rounded-2xl font-semibold text-white text-sm disabled:opacity-50"
+                style={{ background: "linear-gradient(135deg,#a78bfa,#f472b6)", gridColumn: hasExisting ? undefined : "1 / -1" }}>
+                Save Question
+              </motion.button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </BottomSheet>
+  );
 }
 
 function SettingCard({ icon: Icon, title, description, onClick, danger = false }: any) {
