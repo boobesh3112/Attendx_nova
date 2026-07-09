@@ -46,6 +46,14 @@ import {
   isBrowserSupported as isNotifBrowserSupported,
   getPermissionState,
 } from "../utils/pushNotifications";
+import {
+  createBackup,
+  downloadBackup,
+  parseBackupFile,
+  restoreFromBackup,
+  formatBytes,
+  formatBackupDate,
+} from "../utils/backupRestore";
 
 // Safe localStorage helpers
 const getUser = () => {
@@ -1524,52 +1532,208 @@ function ChangePINModal({ onClose }: { onClose: () => void }) {
 
 // ─── Backup Modal ────────────────────────────────────────────────────────────
 
+const BACKUP_STEPS = [
+  { label: "Collecting data",   icon: "📦" },
+  { label: "Encrypting fields", icon: "🔒" },
+  { label: "Packaging file",    icon: "🗜️" },
+  { label: "Ready to download", icon: "✅" },
+];
+
+const BACKUP_SUCCESS_ITEMS = [
+  "Students & attendance",
+  "Faculty & timetable",
+  "Settings & preferences",
+  "Security data",
+  "AI & notifications",
+];
+
 function BackupModal({ onClose }: { onClose: () => void }) {
-  const [isLoading, setIsLoading] = useState(false);
-  const [success, setSuccess] = useState(false);
+  const [phase, setPhase] = useState<"idle" | "progress" | "success" | "error">("idle");
+  const [stepIdx, setStepIdx] = useState(0);
+  const [progress, setProgress] = useState(0);
+  const [errorMsg, setErrorMsg] = useState("");
 
   const handleBackup = async () => {
-    setIsLoading(true);
-    await new Promise(resolve => setTimeout(resolve, 800));
-    const backup = storage.createBackup();
-    const blob = new Blob([backup], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `attendance_backup_${format(new Date(), "yyyy-MM-dd")}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setIsLoading(false);
-    setSuccess(true);
-    toast.success("Backup created!"); haptics.success(); sounds.playSuccess();
-    tts.backupCompleted();
-    setTimeout(onClose, 1500);
+    setPhase("progress");
+    setStepIdx(0);
+    setProgress(0);
+
+    try {
+      // Step 0: Collecting
+      setStepIdx(0);
+      await new Promise(r => setTimeout(r, 500));
+      setProgress(20);
+
+      // Step 1: Encrypting
+      setStepIdx(1);
+      await new Promise(r => setTimeout(r, 600));
+      setProgress(50);
+
+      const backup = createBackup();
+
+      // Step 2: Packaging
+      setStepIdx(2);
+      await new Promise(r => setTimeout(r, 500));
+      setProgress(80);
+
+      downloadBackup(backup);
+
+      // Step 3: Done
+      setStepIdx(3);
+      setProgress(100);
+      await new Promise(r => setTimeout(r, 400));
+
+      setPhase("success");
+      haptics.success(); sounds.playSuccess();
+      tts.backupCompleted?.();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Backup failed.");
+      setPhase("error");
+      haptics.error?.(); sounds.playError?.();
+    }
   };
 
-  if (success) {
+  // ── Success screen
+  if (phase === "success") {
     return (
       <ModalWrapper onClose={onClose} title="Backup Data">
-        <div className="py-8 text-center">
-          <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", damping: 12, stiffness: 300 }}
-            className="w-20 h-20 mx-auto mb-4 bg-gradient-to-br from-green-400 to-emerald-500 rounded-full flex items-center justify-center shadow-2xl shadow-green-500/40">
+        <div className="py-6 text-center space-y-5">
+          <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", damping: 12, stiffness: 280 }}
+            className="w-20 h-20 mx-auto bg-gradient-to-br from-green-400 to-emerald-500 rounded-full flex items-center justify-center shadow-2xl shadow-green-500/40">
             <CheckCircle size={40} className="text-white" />
           </motion.div>
-          <p className="text-white font-bold text-xl">Backup Created!</p>
+          <div>
+            <p className="text-white font-bold text-xl">Backup Created Successfully</p>
+            <p className="text-white/50 text-sm mt-1">Your file has been downloaded.</p>
+          </div>
+          <div className="glass rounded-2xl p-4 text-left border border-white/10 space-y-2">
+            <p className="text-xs text-green-400 font-semibold uppercase tracking-widest mb-3">Saved</p>
+            {BACKUP_SUCCESS_ITEMS.map((item, i) => (
+              <motion.div key={item} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: i * 0.07 }}
+                className="flex items-center gap-2 text-sm text-white/80">
+                <CheckCircle size={14} className="text-green-400 shrink-0" />
+                {item}
+              </motion.div>
+            ))}
+          </div>
+          <motion.button whileTap={{ scale: 0.97 }} onClick={onClose}
+            className="w-full py-3 rounded-2xl font-semibold text-white"
+            style={{ background: "linear-gradient(135deg,#4ade80,#22c55e)", boxShadow: "0 4px 20px rgba(74,222,128,0.3)" }}>
+            Done
+          </motion.button>
         </div>
       </ModalWrapper>
     );
   }
 
+  // ── Error screen
+  if (phase === "error") {
+    return (
+      <ModalWrapper onClose={onClose} title="Backup Data">
+        <div className="py-8 text-center space-y-4">
+          <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", damping: 12, stiffness: 280 }}
+            className="w-20 h-20 mx-auto bg-gradient-to-br from-red-500 to-rose-600 rounded-full flex items-center justify-center shadow-2xl shadow-red-500/40">
+            <AlertTriangle size={36} className="text-white" />
+          </motion.div>
+          <p className="text-white font-bold text-lg">Backup Failed</p>
+          <p className="text-white/50 text-sm">{errorMsg}</p>
+          <div className="grid grid-cols-2 gap-3 pt-2">
+            <motion.button whileTap={{ scale: 0.97 }} onClick={onClose}
+              className="py-3 glass rounded-2xl text-white/70 font-medium border border-white/20">Close</motion.button>
+            <motion.button whileTap={{ scale: 0.97 }} onClick={() => { setPhase("idle"); setProgress(0); setStepIdx(0); }}
+              className="py-3 rounded-2xl font-semibold text-white"
+              style={{ background: "linear-gradient(135deg,#a78bfa,#f472b6)" }}>Retry</motion.button>
+          </div>
+        </div>
+      </ModalWrapper>
+    );
+  }
+
+  // ── Progress screen
+  if (phase === "progress") {
+    return (
+      <ModalWrapper onClose={() => {}} title="Backup Data">
+        <div className="py-6 space-y-6">
+          {/* Circular progress */}
+          <div className="flex flex-col items-center gap-3">
+            <div className="relative w-24 h-24">
+              <svg className="w-full h-full -rotate-90" viewBox="0 0 96 96">
+                <circle cx="48" cy="48" r="40" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="8" />
+                <motion.circle cx="48" cy="48" r="40" fill="none"
+                  stroke="url(#backupGrad)" strokeWidth="8" strokeLinecap="round"
+                  strokeDasharray={`${2 * Math.PI * 40}`}
+                  animate={{ strokeDashoffset: 2 * Math.PI * 40 * (1 - progress / 100) }}
+                  transition={{ duration: 0.6, ease: "easeOut" }}
+                />
+                <defs>
+                  <linearGradient id="backupGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor="#a78bfa" />
+                    <stop offset="100%" stopColor="#f472b6" />
+                  </linearGradient>
+                </defs>
+              </svg>
+              <div className="absolute inset-0 flex items-center justify-center">
+                <span className="text-white font-bold text-lg">{progress}%</span>
+              </div>
+            </div>
+            <motion.p key={stepIdx} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}
+              className="text-white/80 font-medium text-sm">
+              {BACKUP_STEPS[stepIdx]?.icon} {BACKUP_STEPS[stepIdx]?.label}…
+            </motion.p>
+          </div>
+          {/* Step list */}
+          <div className="space-y-2">
+            {BACKUP_STEPS.map((step, i) => {
+              const done = i < stepIdx || (i === stepIdx && progress === 100);
+              const active = i === stepIdx && progress < 100;
+              return (
+                <motion.div key={step.label}
+                  className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all ${active ? "glass border border-purple-500/30 bg-purple-500/10" : done ? "opacity-70" : "opacity-30"}`}>
+                  {done ? <CheckCircle size={16} className="text-green-400 shrink-0" />
+                    : active ? <motion.div animate={{ rotate: 360 }} transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                      className="w-4 h-4 rounded-full border-2 border-purple-400 border-t-transparent shrink-0" />
+                    : <div className="w-4 h-4 rounded-full border-2 border-white/20 shrink-0" />}
+                  <span className="text-sm text-white/80">{step.label}</span>
+                </motion.div>
+              );
+            })}
+          </div>
+        </div>
+      </ModalWrapper>
+    );
+  }
+
+  // ── Idle (initial) screen
   return (
     <ModalWrapper onClose={onClose} title="Backup Data">
-      <div className="text-center py-6">
-        {isLoading ? <LoadingSpinner message="Creating backup..." size="lg" /> : (
-          <>
-            <AnimatedIcon icon={Download} size={64} iconCls="text-white/50 mx-auto mb-4" anim="bounce" />
-            <p className="text-white/60 mb-6 text-sm leading-relaxed">Create a backup of all your students, attendance records, and settings.</p>
-            <DownloadButton onClick={handleBackup} label="Download Backup" disabled={isLoading} className="w-full justify-center" />
-          </>
-        )}
+      <div className="text-center py-4 space-y-5">
+        <motion.div animate={{ y: [0, -6, 0] }} transition={{ duration: 2.5, repeat: Infinity, ease: "easeInOut" }}
+          className="w-20 h-20 mx-auto rounded-3xl flex items-center justify-center"
+          style={{ background: "linear-gradient(135deg,rgba(167,139,250,0.2),rgba(244,114,182,0.2))", border: "1px solid rgba(167,139,250,0.3)" }}>
+          <Download size={36} className="text-purple-400" />
+        </motion.div>
+        <div>
+          <p className="text-white font-semibold">Create Full Backup</p>
+          <p className="text-white/50 text-sm mt-1 leading-relaxed">
+            Exports all your data — students, attendance, timetable, settings, and security — into a single encrypted <span className="text-purple-300 font-medium">.atbx</span> file.
+          </p>
+        </div>
+        <div className="glass rounded-2xl p-3 border border-white/10 text-left space-y-1.5">
+          {BACKUP_SUCCESS_ITEMS.map(item => (
+            <div key={item} className="flex items-center gap-2 text-xs text-white/60">
+              <div className="w-1.5 h-1.5 rounded-full bg-purple-400 shrink-0" />
+              {item}
+            </div>
+          ))}
+        </div>
+        <motion.button type="button" whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}
+          onClick={handleBackup}
+          className="w-full py-3.5 rounded-2xl font-semibold text-white flex items-center justify-center gap-2"
+          style={{ background: "linear-gradient(135deg,#a78bfa,#f472b6)", boxShadow: "0 4px 20px rgba(167,139,250,0.35)" }}>
+          <Download size={18} />
+          Download Backup
+        </motion.button>
       </div>
     </ModalWrapper>
   );
@@ -1577,91 +1741,301 @@ function BackupModal({ onClose }: { onClose: () => void }) {
 
 // ─── Restore Modal ───────────────────────────────────────────────────────────
 
+type RestorePhase = "idle" | "preview" | "confirm" | "progress" | "success" | "error";
+
+const RESTORE_STEPS = [
+  { label: "Validating backup" },
+  { label: "Restoring students" },
+  { label: "Restoring timetable" },
+  { label: "Restoring attendance" },
+  { label: "Restoring settings" },
+  { label: "Restoring security" },
+  { label: "Finishing up" },
+];
+
 function RestoreModal({ onClose }: { onClose: () => void }) {
-  const [isLoading, setIsLoading] = useState(false);
-  const [success, setSuccess]     = useState(false);
-  const fileInputRef              = useRef<HTMLInputElement>(null);
+  const [phase, setPhase]               = useState<RestorePhase>("idle");
+  const [isDragOver, setIsDragOver]     = useState(false);
+  const [stepIdx, setStepIdx]           = useState(0);
+  const [restoreProgress, setRestoreProgress] = useState(0);
+  const [errorMsg, setErrorMsg]         = useState("");
+  const [previewData, setPreviewData]   = useState<{ backup: any; stats: any; content: string } | null>(null);
+  const fileInputRef                    = useRef<HTMLInputElement>(null);
 
   const openFilePicker = () => {
-    // Reset value so the same file can be re-selected after an error
     if (fileInputRef.current) fileInputRef.current.value = "";
     fileInputRef.current?.click();
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setIsLoading(true);
+  const processFile = (file: File) => {
     const reader = new FileReader();
-    reader.onload = async (event) => {
-      await new Promise(resolve => setTimeout(resolve, 800));
-      const content = event.target?.result as string;
-      if (storage.restoreBackup(content)) {
-        setIsLoading(false);
-        setSuccess(true);
-        toast.success("Backup restored!"); haptics.success(); sounds.playSuccess();
-        setTimeout(() => { onClose(); }, 1500);
-      } else {
-        setIsLoading(false);
-        toast.error("Invalid or corrupted backup file."); haptics.error(); sounds.playError();
+    reader.onload = (e) => {
+      const content = e.target?.result as string;
+      const result = parseBackupFile(content);
+      if (!result.ok) {
+        setErrorMsg(result.error);
+        setPhase("error");
+        haptics.error?.(); sounds.playError?.();
+        return;
       }
+      setPreviewData({ backup: result.backup, stats: result.stats, content });
+      setPhase("preview");
     };
     reader.onerror = () => {
-      setIsLoading(false);
-      toast.error("Could not read the file. Please try again.");
+      setErrorMsg("Could not read the file. Please try again.");
+      setPhase("error");
     };
     reader.readAsText(file);
   };
 
-  if (success) {
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) processFile(file);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragOver(false);
+    const file = e.dataTransfer.files[0];
+    if (file) processFile(file);
+  };
+
+  const handleRestore = async () => {
+    if (!previewData) return;
+    setPhase("progress");
+    setStepIdx(0);
+    setRestoreProgress(0);
+
+    try {
+      for (let i = 0; i < RESTORE_STEPS.length; i++) {
+        setStepIdx(i);
+        setRestoreProgress(Math.round(((i + 1) / RESTORE_STEPS.length) * 85));
+        await new Promise(r => setTimeout(r, 380 + Math.random() * 220));
+      }
+
+      const result = restoreFromBackup(previewData.backup);
+      if (!result.ok) throw new Error(result.error ?? "Restore failed.");
+
+      setRestoreProgress(100);
+      await new Promise(r => setTimeout(r, 300));
+      setPhase("success");
+      haptics.success(); sounds.playSuccess();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Restore failed.");
+      setPhase("error");
+      haptics.error?.(); sounds.playError?.();
+    }
+  };
+
+  // ── Success
+  if (phase === "success") {
     return (
-      <ModalWrapper onClose={onClose} title="Restore Data">
-        <div className="py-8 text-center">
-          <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", damping: 12, stiffness: 300 }}
-            className="w-20 h-20 mx-auto mb-4 bg-gradient-to-br from-green-400 to-emerald-500 rounded-full flex items-center justify-center shadow-2xl shadow-green-500/40">
+      <ModalWrapper onClose={() => {}} title="Restore Data">
+        <div className="py-6 text-center space-y-5">
+          <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", damping: 12, stiffness: 280 }}
+            className="w-20 h-20 mx-auto bg-gradient-to-br from-green-400 to-emerald-500 rounded-full flex items-center justify-center shadow-2xl shadow-green-500/40">
             <CheckCircle size={40} className="text-white" />
           </motion.div>
-          <p className="text-white font-bold text-xl">Backup Restored!</p>
-          <p className="text-white/60 text-sm mt-2">Reloading app…</p>
+          <div>
+            <p className="text-white font-bold text-xl">Restore Completed</p>
+            <p className="text-white/50 text-sm mt-1">Everything has been restored.</p>
+          </div>
+          <p className="text-white/40 text-xs">Restarting AttendX…</p>
+          <motion.div animate={{ opacity: [1, 0.4, 1] }} transition={{ duration: 1.2, repeat: Infinity }}
+            className="h-1 rounded-full overflow-hidden bg-white/10">
+            <motion.div className="h-full rounded-full bg-gradient-to-r from-green-400 to-emerald-500"
+              initial={{ width: "0%" }} animate={{ width: "100%" }} transition={{ duration: 2.5, ease: "easeInOut" }}
+              onAnimationComplete={() => { onClose(); setTimeout(() => window.location.reload(), 100); }} />
+          </motion.div>
         </div>
       </ModalWrapper>
     );
   }
 
+  // ── Error
+  if (phase === "error") {
+    return (
+      <ModalWrapper onClose={onClose} title="Restore Data">
+        <div className="py-8 text-center space-y-4">
+          <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", damping: 12, stiffness: 280 }}
+            className="w-20 h-20 mx-auto bg-gradient-to-br from-red-500 to-rose-600 rounded-full flex items-center justify-center shadow-2xl shadow-red-500/40">
+            <AlertTriangle size={36} className="text-white" />
+          </motion.div>
+          <p className="text-white font-bold text-lg">Restore Failed</p>
+          <p className="text-white/50 text-sm leading-relaxed">{errorMsg}</p>
+          <div className="grid grid-cols-2 gap-3 pt-2">
+            <motion.button whileTap={{ scale: 0.97 }} onClick={onClose}
+              className="py-3 glass rounded-2xl text-white/70 font-medium border border-white/20">Close</motion.button>
+            <motion.button whileTap={{ scale: 0.97 }} onClick={() => setPhase("idle")}
+              className="py-3 rounded-2xl font-semibold text-white"
+              style={{ background: "linear-gradient(135deg,#a78bfa,#f472b6)" }}>Try Again</motion.button>
+          </div>
+        </div>
+      </ModalWrapper>
+    );
+  }
+
+  // ── Progress
+  if (phase === "progress") {
+    return (
+      <ModalWrapper onClose={() => {}} title="Restore Data">
+        <div className="py-6 space-y-6">
+          <div className="flex flex-col items-center gap-3">
+            <div className="relative w-24 h-24">
+              <svg className="w-full h-full -rotate-90" viewBox="0 0 96 96">
+                <circle cx="48" cy="48" r="40" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="8" />
+                <motion.circle cx="48" cy="48" r="40" fill="none"
+                  stroke="url(#restoreGrad)" strokeWidth="8" strokeLinecap="round"
+                  strokeDasharray={`${2 * Math.PI * 40}`}
+                  animate={{ strokeDashoffset: 2 * Math.PI * 40 * (1 - restoreProgress / 100) }}
+                  transition={{ duration: 0.5, ease: "easeOut" }}
+                />
+                <defs>
+                  <linearGradient id="restoreGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor="#34d399" />
+                    <stop offset="100%" stopColor="#a78bfa" />
+                  </linearGradient>
+                </defs>
+              </svg>
+              <div className="absolute inset-0 flex items-center justify-center">
+                <span className="text-white font-bold text-lg">{restoreProgress}%</span>
+              </div>
+            </div>
+            <motion.p key={stepIdx} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}
+              className="text-white/80 font-medium text-sm">
+              {RESTORE_STEPS[Math.min(stepIdx, RESTORE_STEPS.length - 1)]?.label}…
+            </motion.p>
+          </div>
+          <div className="space-y-2">
+            {RESTORE_STEPS.map((step, i) => {
+              const done   = i < stepIdx;
+              const active = i === stepIdx;
+              return (
+                <motion.div key={step.label}
+                  className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all ${active ? "glass border border-green-500/30 bg-green-500/10" : done ? "opacity-70" : "opacity-30"}`}>
+                  {done ? <CheckCircle size={16} className="text-green-400 shrink-0" />
+                    : active ? <motion.div animate={{ rotate: 360 }} transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                      className="w-4 h-4 rounded-full border-2 border-green-400 border-t-transparent shrink-0" />
+                    : <div className="w-4 h-4 rounded-full border-2 border-white/20 shrink-0" />}
+                  <span className="text-sm text-white/80">{step.label}</span>
+                </motion.div>
+              );
+            })}
+          </div>
+        </div>
+      </ModalWrapper>
+    );
+  }
+
+  // ── Confirm
+  if (phase === "confirm" && previewData) {
+    return (
+      <ModalWrapper onClose={() => setPhase("preview")} title="Restore Data">
+        <div className="py-4 space-y-5">
+          <div className="glass rounded-2xl p-4 border border-amber-500/30 bg-amber-500/10 flex gap-3">
+            <AlertTriangle size={20} className="text-amber-400 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-amber-400 font-semibold text-sm">Warning</p>
+              <p className="text-white/70 text-xs mt-1 leading-relaxed">
+                Restoring will <span className="text-white font-medium">replace your current data</span>. This cannot be undone. Make sure you have a backup of your current data first.
+              </p>
+            </div>
+          </div>
+          <p className="text-white/60 text-sm text-center">Do you want to proceed with restoring this backup?</p>
+          <div className="grid grid-cols-2 gap-3">
+            <motion.button whileTap={{ scale: 0.97 }} onClick={() => setPhase("preview")}
+              className="py-3 glass rounded-2xl text-white/70 font-medium border border-white/20">Cancel</motion.button>
+            <motion.button whileTap={{ scale: 0.97 }} onClick={handleRestore}
+              className="py-3 rounded-2xl font-semibold text-white"
+              style={{ background: "linear-gradient(135deg,#34d399,#059669)", boxShadow: "0 4px 20px rgba(52,211,153,0.3)" }}>
+              Restore Now
+            </motion.button>
+          </div>
+        </div>
+      </ModalWrapper>
+    );
+  }
+
+  // ── Preview
+  if (phase === "preview" && previewData) {
+    const { stats } = previewData;
+    return (
+      <ModalWrapper onClose={onClose} title="Restore Data">
+        <div className="space-y-4">
+          <div className="glass rounded-2xl p-4 border border-white/10 space-y-3">
+            <p className="text-xs text-purple-400 font-semibold uppercase tracking-widest">Backup Details</p>
+            {[
+              ["Backup Date",    formatBackupDate(stats.createdAt)],
+              ["App Version",    stats.appVersion],
+              ["Students",       String(stats.studentCount)],
+              ["Faculty",        String(stats.facultyCount)],
+              ["Attendance Days",String(stats.attendanceDays)],
+              ["Timetable Slots",String(stats.timetableSlots)],
+              ["File Size",      formatBytes(stats.fileSizeBytes)],
+            ].map(([label, val]) => (
+              <div key={label} className="flex justify-between items-center text-sm">
+                <span className="text-white/50">{label}</span>
+                <span className="text-white font-medium">{val}</span>
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <motion.button whileTap={{ scale: 0.97 }} onClick={() => setPhase("idle")}
+              className="py-3 glass rounded-2xl text-white/70 font-medium border border-white/20">Back</motion.button>
+            <motion.button whileTap={{ scale: 0.97 }} onClick={() => setPhase("confirm")}
+              className="py-3 rounded-2xl font-semibold text-white"
+              style={{ background: "linear-gradient(135deg,#a78bfa,#f472b6)", boxShadow: "0 4px 20px rgba(167,139,250,0.35)" }}>
+              Restore
+            </motion.button>
+          </div>
+        </div>
+      </ModalWrapper>
+    );
+  }
+
+  // ── Idle (drop zone + picker)
   return (
     <ModalWrapper onClose={onClose} title="Restore Data">
-      {/* Hidden file input — triggered imperatively to guarantee file picker opens */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".json"
-        onChange={handleFileChange}
-        className="hidden"
-        aria-hidden="true"
-      />
+      <input ref={fileInputRef} type="file" accept=".atbx,.json"
+        onChange={handleFileChange} className="hidden" aria-hidden="true" />
 
-      <div className="text-center py-6">
-        {isLoading ? (
-          <LoadingSpinner message="Restoring backup…" size="lg" />
-        ) : (
-          <>
-            <AnimatedIcon icon={Upload} size={64} iconCls="text-white/50 mx-auto mb-4" anim="float" />
-            <p className="text-white/60 mb-6 text-sm leading-relaxed">
-              Select a <span className="text-white/80 font-medium">.json</span> backup file exported from AttendX.
-            </p>
-            <motion.button
-              type="button"
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.97 }}
-              onClick={openFilePicker}
-              className="w-full py-3.5 rounded-2xl font-semibold text-white flex items-center justify-center gap-2"
-              style={{ background: "linear-gradient(135deg, #a78bfa, #f472b6)", boxShadow: "0 4px 20px rgba(167,139,250,0.35)" }}
-            >
-              <Upload size={18} />
-              Select Backup File
-            </motion.button>
-          </>
-        )}
+      <div className="space-y-4">
+        {/* Drag & drop zone */}
+        <motion.div
+          onDragOver={(e) => { e.preventDefault(); setIsDragOver(true); }}
+          onDragLeave={() => setIsDragOver(false)}
+          onDrop={handleDrop}
+          animate={{ borderColor: isDragOver ? "rgba(167,139,250,0.8)" : "rgba(255,255,255,0.15)",
+                     backgroundColor: isDragOver ? "rgba(167,139,250,0.12)" : "rgba(255,255,255,0.04)" }}
+          className="rounded-2xl border-2 border-dashed p-8 flex flex-col items-center gap-3 cursor-pointer transition-all"
+          onClick={openFilePicker}
+          style={{ minHeight: 160 }}>
+          <motion.div animate={{ scale: isDragOver ? 1.15 : 1 }} transition={{ type: "spring", stiffness: 300 }}
+            className="w-14 h-14 rounded-2xl flex items-center justify-center"
+            style={{ background: "linear-gradient(135deg,rgba(167,139,250,0.2),rgba(244,114,182,0.2))", border: "1px solid rgba(167,139,250,0.3)" }}>
+            <Upload size={26} className="text-purple-400" />
+          </motion.div>
+          <div className="text-center">
+            <p className="text-white font-medium text-sm">Drop your backup here</p>
+            <p className="text-white/40 text-xs mt-1">or tap to browse files</p>
+          </div>
+          <div className="flex items-center gap-2 text-white/30 text-xs">
+            <div className="h-px w-12 bg-white/20" />
+            <span>.atbx files only</span>
+            <div className="h-px w-12 bg-white/20" />
+          </div>
+        </motion.div>
+
+        <motion.button type="button" whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}
+          onClick={openFilePicker}
+          className="w-full py-3.5 rounded-2xl font-semibold text-white flex items-center justify-center gap-2"
+          style={{ background: "linear-gradient(135deg,#a78bfa,#f472b6)", boxShadow: "0 4px 20px rgba(167,139,250,0.35)" }}>
+          <Upload size={18} />
+          Select Backup File
+        </motion.button>
+        <p className="text-center text-white/30 text-xs">
+          Supports AttendX backup files (<span className="text-purple-300">.atbx</span>)
+        </p>
       </div>
     </ModalWrapper>
   );
