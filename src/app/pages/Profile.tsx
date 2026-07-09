@@ -5,7 +5,7 @@ import {
   Upload, Volume2, VolumeX, Vibrate, Edit, Eye, EyeOff, X,
   CheckCircle, Archive, Clock, Camera, AlertTriangle, User,
   Phone, GraduationCap, BookOpen, Scan, Zap, Copy, ExternalLink,
-  Sparkles, Timer, HelpCircle, Star, Pin, Heart, Bell, BellOff, Fingerprint, Share2, HardDrive, ShieldCheck, Key,
+  Sparkles, Timer, HelpCircle, Star, Pin, Heart, Bell, BellOff, Fingerprint, Share2, HardDrive, ShieldCheck, Key, ChevronRight, Info, Palette, Database,
 } from "lucide-react";
 import { AnimatedIcon } from "../components/AnimatedIcon";
 import { toast } from "sonner";
@@ -247,489 +247,515 @@ export function Profile() {
   const avatarLetter = user.name?.charAt(0)?.toUpperCase() || "C";
   const avatarPhoto = user.profilePhoto || null;
 
+  // ── Sub-page routing (slide-in panels, no extra routes needed) ──────────────
+  const [activePage, setActivePage] = useState<string | null>(null);
+  const goTo = (page: string) => { sounds.playClick(); haptics.light(); setActivePage(page); };
+  const goBack = () => { sounds.playClick(); haptics.light(); setActivePage(null); };
+
+  // ── Shared modal layer (rendered on top of any active sub-page) ─────────────
+  const modals = (
+    <AnimatePresence>
+      {showLogoutConfirm && <LogoutConfirmModal onConfirm={doLogout} onClose={() => setShowLogoutConfirm(false)} />}
+      {showModal === "changePassword" && <ChangePasswordModal onClose={() => setShowModal(null)} />}
+      {showModal === "changePIN" && <ChangePINModal onClose={() => setShowModal(null)} />}
+      {showModal === "changePattern" && <PatternSetupModal onClose={() => setShowModal(null)} />}
+      {showModal === "securityQuestion" && <SecurityQuestionModal onClose={() => setShowModal(null)} />}
+      {showModal === "help" && <HelpCenterModal onClose={() => setShowModal(null)} />}
+      {showModal === "editProfile" && <EditProfileModal onClose={() => setShowModal(null)} />}
+      {showModal === "backup" && <BackupModal onClose={() => setShowModal(null)} />}
+      {showModal === "restore" && <RestoreModal onClose={() => setShowModal(null)} />}
+      {showModal === "endSemester" && <EndSemesterModal onClose={() => setShowModal(null)} />}
+      {showModal === "editTimetable" && <EditTimetableModal onClose={() => setShowModal(null)} />}
+      {showModal === "ttsSettings" && <TTSSettingsModal onClose={() => setShowModal(null)} />}
+    </AnimatePresence>
+  );
+
+  const faceScanLayer = (
+    <FaceScan
+      mode="register"
+      userId={user.id || "user"}
+      userName={user.name || "User"}
+      isOpen={showFaceScan}
+      onSuccess={handleFaceRegistrationSuccess}
+      onCancel={handleFaceScanCancel}
+    />
+  );
+
+  // ── Hub page ────────────────────────────────────────────────────────────────
+  const HUB_CARDS = [
+    { page: "account",  emoji: "👤", icon: User,       title: "Account",       subtitle: "Profile • Email • College" },
+    { page: "security", emoji: "🔐", icon: ShieldCheck,title: "Security",      subtitle: "Password • PIN • Biometrics" },
+    { page: "appearance",emoji:"🎨", icon: Palette,    title: "Appearance",    subtitle: "Theme • Animations • Sound" },
+    { page: "notifications",emoji:"🔔",icon: Bell,     title: "Notifications", subtitle: "Push • Alerts • Reminders" },
+    { page: "ai",       emoji: "🤖", icon: Sparkles,   title: "AI Companion",  subtitle: "Assistant • Voice • Style" },
+    { page: "data",     emoji: "💾", icon: Database,   title: "Data & Backup", subtitle: "Backup • Restore • Timetable" },
+    { page: "storage",  emoji: "📦", icon: HardDrive,  title: "Storage",       subtitle: "Usage • Cache • Optimize" },
+    { page: "about",    emoji: "ℹ️", icon: Info,       title: "About AttendX", subtitle: "Version • Developer • Social" },
+  ];
+
+  if (activePage) {
+    return (
+      <div className="min-h-screen overflow-x-hidden">
+        <AnimatePresence mode="sync" initial={false}>
+          {activePage === "account" && (
+            <SubPageWrapper key="account" title="Account" onBack={goBack}>
+              {/* Profile photo + info (read-only) */}
+              <div className="flex flex-col items-center py-4 gap-3">
+                <motion.div
+                  className="relative cursor-pointer"
+                  whileHover={{ scale: 1.06, filter: "drop-shadow(0 0 14px rgba(167,139,250,0.6))" }}
+                  whileTap={{ scale: 0.95 }}
+                  onClick={() => openSheet("editProfile")}
+                >
+                  {avatarPhoto ? (
+                    <img src={avatarPhoto} alt="avatar" className="w-24 h-24 rounded-full object-cover ring-2 ring-white/20" />
+                  ) : (
+                    <div className="w-24 h-24 bg-gradient-to-br from-purple-500 to-pink-500 rounded-full flex items-center justify-center text-white text-4xl font-bold ring-2 ring-white/20">
+                      {avatarLetter}
+                    </div>
+                  )}
+                  <div className="absolute bottom-0 right-0 w-8 h-8 bg-purple-600 rounded-full flex items-center justify-center shadow-lg">
+                    <Camera size={14} className="text-white" />
+                  </div>
+                </motion.div>
+                <div className="text-center">
+                  <h2 className="text-xl font-bold text-white">{user.name || "Class Representative"}</h2>
+                  <p className="text-white/50 text-sm">Class Representative</p>
+                </div>
+                <motion.button whileTap={{ scale: 0.97 }} onClick={() => openSheet("editProfile")}
+                  className="px-6 py-2.5 rounded-2xl font-semibold text-white text-sm flex items-center gap-2"
+                  style={{ background: "linear-gradient(135deg,#a78bfa,#f472b6)" }}>
+                  <Edit size={14} /> Edit Profile
+                </motion.button>
+              </div>
+              {/* Details */}
+              <div className="glass-strong rounded-2xl overflow-hidden">
+                {[
+                  { label: "Email",      value: user.email || "—" },
+                  { label: "Phone",      value: user.phone || "—" },
+                  { label: "College",    value: setupData.collegeName || "—" },
+                  { label: "Department", value: [setupData.department, setupData.branch].filter(Boolean).join(" - ") || "—" },
+                  { label: "Semester",   value: setupData.semester ? `Sem ${setupData.semester}${setupData.year ? ` • ${setupData.year} Year` : ""}${setupData.section ? ` • Sec ${setupData.section}` : ""}` : "—" },
+                  { label: "Class",      value: setupData.className || "—" },
+                  { label: "Tutor",      value: setupData.tutorName || "—" },
+                ].map(({ label, value }, i, arr) => (
+                  <div key={label} className={`flex justify-between items-center px-5 py-3.5 ${i < arr.length - 1 ? "border-b border-white/8" : ""}`}>
+                    <span className="text-white/50 text-sm">{label}</span>
+                    <span className="text-white font-medium text-sm text-right max-w-[55%] truncate">{value}</span>
+                  </div>
+                ))}
+              </div>
+            </SubPageWrapper>
+          )}
+
+          {activePage === "security" && (
+            <SubPageWrapper key="security" title="Security" onBack={goBack}>
+              <div ref={changePasswordCardRef}>
+                <SettingCard icon={Lock} title="Change Password" description="Update your account password" onClick={() => openSheet("changePassword")} />
+              </div>
+              {(() => {
+                try {
+                  const u = JSON.parse(localStorage.getItem("user") ?? "{}");
+                  const hasQ = !!u.securityQuestion;
+                  return (
+                    <SettingCard icon={ShieldCheck}
+                      title={hasQ ? "Security Question" : "Set Security Question"}
+                      description={hasQ ? `Active: ${u.securityQuestion.slice(0, 40)}…` : "Set a recovery question for Forgot Password"}
+                      onClick={() => openSheet("securityQuestion")} />
+                  );
+                } catch { return null; }
+              })()}
+              <div ref={changePinCardRef}>
+                <SettingCard icon={Smartphone}
+                  title={localStorage.getItem("userPin") ? "Change PIN" : "Set PIN"}
+                  description={localStorage.getItem("userPin") ? "Update your 4-digit login PIN" : "Create a 4-digit login PIN"}
+                  onClick={() => openSheet("changePIN")} />
+              </div>
+              <div ref={changePatternCardRef}>
+                <SettingCard icon={Lock}
+                  title={patternAuth.has() ? "Change Pattern" : "Set Pattern Lock"}
+                  description={patternAuth.has() ? "Update your login pattern" : "Add pattern lock for quick login"}
+                  onClick={() => openSheet("changePattern")} />
+              </div>
+              {/* Face ID */}
+              <div className="glass-strong rounded-2xl p-4 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <AnimatedIcon icon={Scan} size={20} iconCls="text-white" anim="scan" />
+                  <div>
+                    <p className="text-white font-medium">Face ID</p>
+                    <p className="text-white/50 text-xs">{faceEnabled ? "Registered — tap to disable" : "Register face for quick login"}</p>
+                  </div>
+                </div>
+                <motion.button whileTap={{ scale: 0.95 }} onClick={handleFaceAuthToggle}
+                  className={`w-14 h-8 rounded-full transition-colors duration-300 relative ${faceEnabled ? "bg-purple-500" : "bg-white/20"}`}>
+                  <motion.div animate={{ x: faceEnabled ? 26 : 2 }} transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                    className="absolute top-1 w-6 h-6 bg-white rounded-full shadow-md" />
+                </motion.button>
+              </div>
+              {/* Fingerprint */}
+              <div className="glass-strong rounded-2xl p-4 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <AnimatedIcon icon={Fingerprint} size={20} iconCls={fingerprintRegistered ? "text-purple-400" : "text-white"} anim={fingerprintRegistered ? "pulse" : "breathe"} />
+                  <div>
+                    <p className="text-white font-medium">Fingerprint Login</p>
+                    <p className="text-white/50 text-xs">
+                      {!isWebAuthnSupported() || !isHttps() ? "Not supported on this browser/connection"
+                        : fingerprintRegistered ? "Registered — tap to remove"
+                        : "Register fingerprint for quick login"}
+                    </p>
+                  </div>
+                </div>
+                {isWebAuthnSupported() && isHttps() ? (
+                  <motion.button whileTap={{ scale: 0.95 }} onClick={handleFingerprintToggle} disabled={fingerprintLoading}
+                    className={`w-14 h-8 rounded-full transition-colors duration-300 relative disabled:opacity-50 ${fingerprintRegistered ? "bg-purple-500" : "bg-white/20"}`}>
+                    {fingerprintLoading
+                      ? <motion.div animate={{ rotate: 360 }} transition={{ duration: 0.9, repeat: Infinity, ease: "linear" }}
+                          className="absolute inset-0 m-auto w-5 h-5 border-2 border-white/30 border-t-white rounded-full" />
+                      : <motion.div animate={{ x: fingerprintRegistered ? 26 : 2 }} transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                          className="absolute top-1 w-6 h-6 bg-white rounded-full shadow-md" />}
+                  </motion.button>
+                ) : <span className="text-white/30 text-xs">Unavailable</span>}
+              </div>
+              {/* Auto Logout */}
+              <div className="glass-strong rounded-2xl p-5">
+                <div className="flex items-center gap-3 mb-4">
+                  <AnimatedIcon icon={Timer} size={20} iconCls="text-white" anim="breathe" />
+                  <div>
+                    <p className="text-white font-medium">Auto Logout</p>
+                    <p className="text-white/50 text-xs">Logout after inactivity</p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {([ { key: "5" as const, label: "5m" }, { key: "10" as const, label: "10m" }, { key: "15" as const, label: "15m" },
+                      { key: "30" as const, label: "30m" }, { key: "60" as const, label: "1h" }, { key: "never" as const, label: "Never" } ]).map(({ key, label }) => (
+                    <motion.button key={key} whileTap={{ scale: 0.95 }}
+                      onClick={() => { setAutoLogoutTimeout(key); setAutoLogout(key); sounds.playClick(); haptics.light(); toast.success(`Auto logout: ${label}`); }}
+                      className={`py-2.5 rounded-xl text-sm font-medium transition-all ${autoLogout === key ? "bg-white text-purple-600" : "glass text-white/70 hover:bg-white/10"}`}>
+                      {label}
+                    </motion.button>
+                  ))}
+                </div>
+              </div>
+            </SubPageWrapper>
+          )}
+
+          {activePage === "appearance" && (
+            <SubPageWrapper key="appearance" title="Appearance" onBack={goBack}>
+              {/* Theme */}
+              <div className="glass-strong rounded-2xl p-5">
+                <div className="flex items-center gap-3 mb-4">
+                  {currentTheme === "light" && <AnimatedIcon icon={Sun} size={20} iconCls="text-white" anim="pulse" />}
+                  {currentTheme === "dark" && <AnimatedIcon icon={Moon} size={20} iconCls="text-white" anim="float" />}
+                  {currentTheme === "amoled" && <AnimatedIcon icon={Zap} size={20} iconCls="text-white" anim="signal" />}
+                  <div>
+                    <p className="text-white font-medium">Theme Mode</p>
+                    <p className="text-white/50 text-xs">
+                      {currentTheme === "light" && "Bright purple gradient theme"}
+                      {currentTheme === "dark" && "Deep purple gradient theme"}
+                      {currentTheme === "amoled" && "Premium animated aurora background"}
+                    </p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {([
+                    { key: "light" as const,  Icon: Sun,  label: "Light",  anim: "pulse" as const,  active: "bg-gradient-to-br from-purple-500 to-pink-500" },
+                    { key: "dark" as const,   Icon: Moon, label: "Dark",   anim: "float" as const,  active: "bg-gradient-to-br from-indigo-600 to-purple-600" },
+                    { key: "amoled" as const, Icon: Zap,  label: "AMOLED", anim: "signal" as const, active: "bg-black ring-2 ring-purple-500" },
+                  ]).map(({ key, Icon, label, anim, active }) => (
+                    <motion.button key={key} whileTap={{ scale: 0.95 }} onClick={() => handleThemeChange(key)}
+                      className={`p-3 rounded-xl text-center transition-all ${currentTheme === key ? `${active} text-white shadow-lg` : "glass text-white/70 hover:bg-white/10"}`}>
+                      <AnimatedIcon icon={Icon} size={20} iconCls="mx-auto mb-1" anim={anim} />
+                      <p className="text-xs font-medium">{label}</p>
+                    </motion.button>
+                  ))}
+                </div>
+                {currentTheme === "amoled" && (
+                  <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-white/60 text-xs leading-relaxed mt-3 pt-3 border-t border-white/10">
+                    ✨ AMOLED mode features a continuously animated aurora background — optimized for OLED displays.
+                  </motion.p>
+                )}
+              </div>
+              {/* Animation Mode */}
+              <div className="glass-strong rounded-2xl p-5">
+                <div className="flex items-center gap-3 mb-4">
+                  <AnimatedIcon icon={Sparkles} size={20} iconCls="text-white" anim="pulse" />
+                  <div>
+                    <p className="text-white font-medium">Animation Mode</p>
+                    <p className="text-white/50 text-xs">Control animation intensity</p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {([ { key: "off" as const, label: "Off", desc: "No animations" },
+                      { key: "balanced" as const, label: "Balanced", desc: "Essential only" },
+                      { key: "high" as const, label: "High", desc: "All effects" } ]).map(({ key, label, desc }) => (
+                    <motion.button key={key} whileTap={{ scale: 0.95 }}
+                      onClick={() => { animationMode.set(key); setCurrentAnimMode(key); sounds.playClick(); haptics.light(); toast.success(`Animation: ${label}`); }}
+                      className={`p-3 rounded-xl text-center transition-all ${currentAnimMode === key ? "bg-gradient-to-br from-purple-500 to-pink-500 text-white shadow-lg" : "glass text-white/70 hover:bg-white/10"}`}>
+                      <p className="text-xs font-semibold">{label}</p>
+                      <p className="text-white/50 text-[10px] mt-0.5">{desc}</p>
+                    </motion.button>
+                  ))}
+                </div>
+              </div>
+              {/* Toggles */}
+              <ToggleCard icon={soundsEnabled ? Volume2 : VolumeX} title="Sound Effects" description="Enable or disable app sounds" enabled={soundsEnabled} onToggle={handleSoundsToggle} />
+              <ToggleCard icon={Vibrate} title="Haptic Feedback" description="Enable vibration feedback" enabled={hapticsEnabled} onToggle={handleHapticsToggle} />
+              {/* Voice */}
+              <div className="glass-strong rounded-2xl p-4">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-3">
+                    {ttsEnabled
+                      ? <AnimatedIcon icon={Volume2} size={20} iconCls="text-white" anim="signal" />
+                      : <AnimatedIcon icon={VolumeX} size={20} iconCls="text-white" anim="breathe" />}
+                    <div>
+                      <p className="text-white font-medium">Voice Alerts</p>
+                      <p className="text-white/50 text-xs">Enable text-to-speech announcements</p>
+                    </div>
+                  </div>
+                  <motion.button whileTap={{ scale: 0.95 }} onClick={handleTTSToggle}
+                    className={`w-14 h-8 rounded-full transition-colors duration-300 relative ${ttsEnabled ? "bg-green-500" : "bg-white/20"}`}>
+                    <motion.div animate={{ x: ttsEnabled ? 26 : 2 }} transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                      className="absolute top-1 w-6 h-6 bg-white rounded-full shadow-md" />
+                  </motion.button>
+                </div>
+                {ttsEnabled && (
+                  <motion.button initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+                    whileTap={{ scale: 0.98 }} onClick={() => openSheet("ttsSettings")}
+                    className="w-full mt-3 py-2 glass rounded-xl text-white/70 text-sm hover:bg-white/10 transition-all">
+                    Configure Voice Settings
+                  </motion.button>
+                )}
+              </div>
+            </SubPageWrapper>
+          )}
+
+          {activePage === "notifications" && (
+            <SubPageWrapper key="notifications" title="Notifications" onBack={goBack}>
+              <div className="glass-strong rounded-2xl p-4 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <motion.div animate={notifEnabled ? { rotate: [0, -15, 15, -10, 10, -5, 5, 0] } : { rotate: 0 }}
+                    transition={{ duration: 0.6, repeat: notifEnabled ? Infinity : 0, repeatDelay: 4 }}>
+                    {notifEnabled
+                      ? <motion.div animate={{ filter: ["drop-shadow(0 0 0px #a78bfa)","drop-shadow(0 0 8px #a78bfa)","drop-shadow(0 0 0px #a78bfa)"] }} transition={{ duration: 2, repeat: Infinity }}>
+                          <Bell size={20} className="text-purple-400" />
+                        </motion.div>
+                      : <BellOff size={20} className="text-white/40" />}
+                  </motion.div>
+                  <div>
+                    <p className="text-white font-medium">Push Notifications</p>
+                    <p className="text-white/50 text-xs">
+                      {!isNotifBrowserSupported() ? "Not supported by this browser"
+                        : getPermissionState() === "denied" ? "Blocked — allow in browser settings"
+                        : notifEnabled ? "Enabled — receiving attendance alerts"
+                        : "Enable attendance & class alerts"}
+                    </p>
+                  </div>
+                </div>
+                {isNotifBrowserSupported() && getPermissionState() !== "denied" ? (
+                  <motion.button whileTap={{ scale: 0.95 }} onClick={handleNotifToggle} disabled={notifLoading}
+                    className={`w-14 h-8 rounded-full transition-colors duration-300 relative disabled:opacity-50 ${notifEnabled ? "bg-purple-500" : "bg-white/20"}`}>
+                    {notifLoading
+                      ? <motion.div animate={{ rotate: 360 }} transition={{ duration: 0.9, repeat: Infinity, ease: "linear" }}
+                          className="absolute inset-0 m-auto w-5 h-5 border-2 border-white/30 border-t-white rounded-full" />
+                      : <motion.div animate={{ x: notifEnabled ? 26 : 2 }} transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                          className="absolute top-1 w-6 h-6 bg-white rounded-full shadow-md" />}
+                  </motion.button>
+                ) : <span className="text-white/30 text-xs">{getPermissionState() === "denied" ? "Blocked" : "Unavailable"}</span>}
+              </div>
+              <div className="glass rounded-2xl p-4 border border-white/8">
+                <p className="text-white/40 text-xs leading-relaxed">
+                  Attendance alerts, class reminders, and low attendance warnings will be delivered as push notifications when enabled.
+                </p>
+              </div>
+            </SubPageWrapper>
+          )}
+
+          {activePage === "ai" && (
+            <SubPageWrapper key="ai" title="AI Companion" onBack={goBack}>
+              <div className="glass-strong rounded-2xl p-5">
+                <div className="flex items-center gap-3 mb-4">
+                  <AnimatedIcon icon={User} size={20} iconCls="text-white" anim="breathe" />
+                  <div>
+                    <p className="text-white font-medium">AI Assistant Style</p>
+                    <p className="text-white/50 text-xs">Choose your AI companion</p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {([
+                    { key: "male" as const,    label: "Alex",   icon: "👨‍💼", desc: "Male Assistant" },
+                    { key: "female" as const,  label: "Aria",   icon: "👩‍💼", desc: "Female Assistant" },
+                    { key: "robot" as const,   label: "Cypher", icon: "🤖", desc: "Robot Assistant" },
+                    { key: "minimal" as const, label: "Dot",    icon: "⚫", desc: "Minimal Orb" },
+                    { key: "none" as const,    label: "None",   icon: "➖", desc: "No Assistant" },
+                  ] as const).map(({ key, label, icon, desc }) => (
+                    <motion.button key={key} whileTap={{ scale: 0.95 }}
+                      onClick={() => { companionManager.setCompanion(key); setSelectedCompanion(key); sounds.playClick(); haptics.light(); toast.success(`AI Companion: ${label}`); }}
+                      className={`p-3 rounded-xl text-center transition-all ${selectedCompanion === key ? "bg-gradient-to-br from-purple-500 to-pink-500 text-white shadow-lg" : "glass text-white/70 hover:bg-white/10"}`}>
+                      <div className="text-2xl mb-1">{icon}</div>
+                      <p className="text-xs font-semibold">{label}</p>
+                      <p className="text-white/40 text-[10px] mt-0.5">{desc}</p>
+                    </motion.button>
+                  ))}
+                </div>
+              </div>
+            </SubPageWrapper>
+          )}
+
+          {activePage === "data" && (
+            <SubPageWrapper key="data" title="Data & Backup" onBack={goBack}>
+              <div ref={timetableCardRef}>
+                <SettingCard icon={Calendar} title="Edit Timetable" description="Modify your class schedule" onClick={() => openSheet("editTimetable")} />
+              </div>
+              <div ref={backupCardRef}>
+                <SettingCard icon={Download} title="Backup Data" description="Create an encrypted .atbx backup" onClick={() => openSheet("backup")} />
+              </div>
+              <SettingCard icon={Upload} title="Restore Backup" description="Restore from a previous .atbx file" onClick={() => openSheet("restore")} />
+              <SettingCard icon={Archive} title="End Semester" description="Archive current semester data" onClick={() => openSheet("endSemester")} danger />
+            </SubPageWrapper>
+          )}
+
+          {activePage === "storage" && (
+            <SubPageWrapper key="storage" title="Storage" onBack={goBack}>
+              <div className="glass-strong rounded-2xl p-5">
+                <div className="flex items-center gap-2 mb-4">
+                  <HardDrive size={18} className="text-white/70" />
+                  <p className="text-white font-medium">Storage Usage</p>
+                </div>
+                <StorageUsage />
+              </div>
+            </SubPageWrapper>
+          )}
+
+          {activePage === "about" && (
+            <SubPageWrapper key="about" title="About AttendX" onBack={goBack}>
+              <CreatorCard animMode={currentAnimMode} />
+              <AppShareButton />
+              <SettingCard icon={HelpCircle} title="Help Center" description="Shortcuts, FAQs, and feature guide" onClick={() => openSheet("help")} />
+            </SubPageWrapper>
+          )}
+        </AnimatePresence>
+        {modals}
+        {faceScanLayer}
+      </div>
+    );
+  }
+
+  // ── Main hub ─────────────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen p-4 space-y-6 pb-24">
-      <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }}>
-        <h1 className="text-2xl font-bold text-white mb-1">Profile</h1>
-        <p className="text-white/60 text-sm">Manage your account and settings</p>
+    <div className="min-h-screen p-4 space-y-5 pb-24 overflow-x-hidden">
+      {/* Header */}
+      <motion.div initial={{ opacity: 0, y: -16 }} animate={{ opacity: 1, y: 0 }}>
+        <h1 className="text-2xl font-bold text-white mb-0.5">Profile</h1>
+        <p className="text-white/50 text-sm">Your account & settings hub</p>
       </motion.div>
 
-      {/* User Info Card */}
-      <motion.div
-        ref={profileRef}
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="glass-strong rounded-2xl p-6 relative overflow-hidden"
-      >
-        <div className="absolute top-0 right-0 w-40 h-40 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="flex items-center gap-4 mb-5 relative z-10">
-          <motion.div
-            className="relative flex-shrink-0 cursor-pointer"
-            whileHover={{ scale: 1.08, rotate: 4, filter: "drop-shadow(0 0 14px rgba(167,139,250,0.6))" }}
+      {/* Compact profile card */}
+      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}
+        className="glass-strong rounded-2xl p-5 relative overflow-hidden">
+        <div className="absolute top-0 right-0 w-32 h-32 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="flex items-center gap-4 relative z-10">
+          <motion.div className="relative cursor-pointer flex-shrink-0"
+            whileHover={{ scale: 1.06, filter: "drop-shadow(0 0 12px rgba(167,139,250,0.55))" }}
             whileTap={{ scale: 0.95 }}
-            transition={{ type: "spring", stiffness: 350, damping: 22 }}
-            onClick={() => openSheet("editProfile", profileRef)}
-          >
+            onClick={() => goTo("account")}>
             {avatarPhoto ? (
-              <img src={avatarPhoto} alt="avatar" className="w-20 h-20 rounded-full object-cover ring-2 ring-white/20" />
+              <img src={avatarPhoto} alt="avatar" className="w-16 h-16 rounded-full object-cover ring-2 ring-white/20" />
             ) : (
-              <div className="w-20 h-20 bg-gradient-to-br from-purple-500 to-pink-500 rounded-full flex items-center justify-center text-white text-3xl font-bold ring-2 ring-white/20">
+              <div className="w-16 h-16 bg-gradient-to-br from-purple-500 to-pink-500 rounded-full flex items-center justify-center text-white text-2xl font-bold ring-2 ring-white/20">
                 {avatarLetter}
               </div>
             )}
           </motion.div>
           <div className="flex-1 min-w-0">
-            <h2 className="text-xl font-semibold text-white truncate">{user.name || "Class Representative"}</h2>
-            <p className="text-white/50 text-sm">Class Representative</p>
-            {user.email && <p className="text-white/50 text-xs mt-0.5 truncate">{user.email}</p>}
-            <motion.button
-              whileTap={{ scale: 0.95 }}
-              onClick={() => openSheet("editProfile", profileRef)}
-              className="text-purple-400 text-sm mt-2 flex items-center gap-1.5 hover:text-purple-300 transition-colors"
-            >
-              <AnimatedIcon icon={Edit} size={14} anim="float" />
-              Edit Profile
-            </motion.button>
+            <h2 className="text-lg font-semibold text-white truncate">{user.name || "Class Representative"}</h2>
+            <p className="text-white/45 text-xs">Class Representative</p>
+            {user.email && <p className="text-white/40 text-xs mt-0.5 truncate">{user.email}</p>}
           </div>
-        </div>
-
-        <div className="space-y-2 text-sm glass rounded-xl p-4 relative z-10">
-          <div className="flex justify-between">
-            <span className="text-white/60">College</span>
-            <span className="text-white font-medium text-right max-w-[60%] truncate">{setupData.collegeName || "—"}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-white/60">Department</span>
-            <span className="text-white font-medium">{[setupData.department, setupData.branch].filter(Boolean).join(" - ") || "—"}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-white/60">Semester</span>
-            <span className="text-white font-medium">
-              {setupData.semester ? `Sem ${setupData.semester}` : "—"}{setupData.year ? ` • ${setupData.year} Year` : ""}{setupData.section ? ` • Sec ${setupData.section}` : ""}
-            </span>
-          </div>
-          {setupData.className && (
-            <div className="flex justify-between">
-              <span className="text-white/60">Class</span>
-              <span className="text-white font-medium">{setupData.className}</span>
-            </div>
-          )}
-          {setupData.tutorName && (
-            <div className="flex justify-between">
-              <span className="text-white/60">Tutor</span>
-              <span className="text-white font-medium">{setupData.tutorName}</span>
-            </div>
-          )}
-        </div>
-      </motion.div>
-
-      {/* Security */}
-      <motion.div
-        ref={securityRef}
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.1 }}
-        className="space-y-3"
-      >
-        <SectionLabel>Security</SectionLabel>
-        <div ref={changePasswordCardRef}>
-          <SettingCard icon={Lock} title="Change Password" description="Update your account password" onClick={() => openSheet("changePassword", changePasswordCardRef)} />
-        </div>
-        {(() => {
-          try {
-            const u = JSON.parse(localStorage.getItem("user") ?? "{}");
-            const hasQ = !!u.securityQuestion;
-            return (
-              <SettingCard
-                icon={ShieldCheck}
-                title={hasQ ? "Security Question" : "Set Security Question"}
-                description={hasQ ? `Active: ${u.securityQuestion.slice(0, 40)}…` : "Set a recovery question for Forgot Password"}
-                onClick={() => openSheet("securityQuestion")}
-              />
-            );
-          } catch { return null; }
-        })()}
-        <SettingCard
-          icon={Smartphone}
-          title={localStorage.getItem("userPin") ? "Change PIN" : "Set PIN"}
-          description={localStorage.getItem("userPin") ? "Update your 4-digit login PIN" : "Create a 4-digit login PIN"}
-          onClick={() => openSheet("changePIN", changePinCardRef)}
-        />
-        <div ref={changePinCardRef} style={{ display: "none" }} />
-        <div ref={changePatternCardRef}>
-          <SettingCard
-            icon={Lock}
-            title={patternAuth.has() ? "Change Pattern" : "Set Pattern Lock"}
-            description={patternAuth.has() ? "Update your login pattern" : "Add pattern lock for quick login"}
-            onClick={() => openSheet("changePattern", changePatternCardRef)}
-          />
-        </div>
-        <div className="glass-strong rounded-2xl p-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <AnimatedIcon icon={Scan} size={20} iconCls="text-white" anim="scan" />
-            <div>
-              <p className="text-white font-medium">Face ID</p>
-              <p className="text-white/50 text-xs">{faceEnabled ? "Registered — tap to disable" : "Register face for quick login"}</p>
-            </div>
-          </div>
-          <motion.button whileTap={{ scale: 0.95 }} onClick={handleFaceAuthToggle}
-            className={`w-14 h-8 rounded-full transition-colors duration-300 relative ${faceEnabled ? "bg-purple-500" : "bg-white/20"}`}>
-            <motion.div animate={{ x: faceEnabled ? 26 : 2 }}
-              transition={{ type: "spring", stiffness: 400, damping: 30 }}
-              className="absolute top-1 w-6 h-6 bg-white rounded-full shadow-md" />
+          <motion.button whileTap={{ scale: 0.95 }} onClick={() => goTo("account")}
+            className="flex-shrink-0 px-3 py-1.5 glass rounded-xl text-white/70 text-xs font-medium flex items-center gap-1.5 border border-white/15 hover:bg-white/10 transition-all">
+            <Edit size={12} /> Edit
           </motion.button>
         </div>
 
-        {/* Fingerprint Login */}
-        <div className="glass-strong rounded-2xl p-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <AnimatedIcon icon={Fingerprint} size={20} iconCls={fingerprintRegistered ? "text-purple-400" : "text-white"} anim={fingerprintRegistered ? "pulse" : "breathe"} />
-            <div>
-              <p className="text-white font-medium">Fingerprint Login</p>
-              <p className="text-white/50 text-xs">
-                {!isWebAuthnSupported() || !isHttps()
-                  ? "Not supported on this browser/connection"
-                  : fingerprintRegistered
-                  ? "Registered — tap to remove"
-                  : "Register fingerprint for quick login"}
-              </p>
+        {/* Academic summary row */}
+        <div className="mt-4 pt-4 border-t border-white/10 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs relative z-10">
+          {[
+            { label: "College",    value: setupData.collegeName },
+            { label: "Department", value: setupData.department },
+            { label: "Semester",   value: setupData.semester ? `Sem ${setupData.semester}` : "" },
+            { label: "Tutor",      value: setupData.tutorName },
+          ].filter(r => r.value).map(({ label, value }) => (
+            <div key={label} className="flex gap-1.5 items-baseline min-w-0">
+              <span className="text-white/40 shrink-0">{label}:</span>
+              <span className="text-white/80 font-medium truncate">{value}</span>
             </div>
-          </div>
-          {isWebAuthnSupported() && isHttps() ? (
-            <motion.button
-              whileTap={{ scale: 0.95 }}
-              onClick={handleFingerprintToggle}
-              disabled={fingerprintLoading}
-              className={`w-14 h-8 rounded-full transition-colors duration-300 relative disabled:opacity-50 ${fingerprintRegistered ? "bg-purple-500" : "bg-white/20"}`}
-            >
-              {fingerprintLoading ? (
-                <motion.div
-                  animate={{ rotate: 360 }}
-                  transition={{ duration: 0.9, repeat: Infinity, ease: "linear" }}
-                  className="absolute inset-0 m-auto w-5 h-5 border-2 border-white/30 border-t-white rounded-full"
-                />
-              ) : (
-                <motion.div
-                  animate={{ x: fingerprintRegistered ? 26 : 2 }}
-                  transition={{ type: "spring", stiffness: 400, damping: 30 }}
-                  className="absolute top-1 w-6 h-6 bg-white rounded-full shadow-md"
-                />
-              )}
-            </motion.button>
-          ) : (
-            <span className="text-white/30 text-xs">Unavailable</span>
-          )}
+          ))}
         </div>
       </motion.div>
 
-      {/* Notifications */}
-      <motion.div
-        ref={notificationsRef}
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.13 }}
-        className="space-y-3"
-      >
-        <SectionLabel>Notifications</SectionLabel>
-        <div className="glass-strong rounded-2xl p-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <motion.div
-              animate={notifEnabled ? { rotate: [0, -15, 15, -10, 10, -5, 5, 0] } : { rotate: 0 }}
-              transition={{ duration: 0.6, repeat: notifEnabled ? Infinity : 0, repeatDelay: 4 }}
-            >
-              {notifEnabled ? (
-                <motion.div
-                  animate={{ filter: ["drop-shadow(0 0 0px #a78bfa)", "drop-shadow(0 0 8px #a78bfa)", "drop-shadow(0 0 0px #a78bfa)"] }}
-                  transition={{ duration: 2, repeat: Infinity }}
-                >
-                  <Bell size={20} className="text-purple-400" />
-                </motion.div>
-              ) : (
-                <BellOff size={20} className="text-white/40" />
-              )}
-            </motion.div>
-            <div>
-              <p className="text-white font-medium">Push Notifications</p>
-              <p className="text-white/50 text-xs">
-                {!isNotifBrowserSupported()
-                  ? "Not supported by this browser"
-                  : getPermissionState() === "denied"
-                  ? "Blocked — allow in browser settings"
-                  : notifEnabled
-                  ? "Enabled — receiving attendance alerts"
-                  : "Enable attendance & class alerts"}
-              </p>
+      {/* Hub nav cards */}
+      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="space-y-2">
+        {HUB_CARDS.map(({ page, emoji, title, subtitle }, i) => (
+          <motion.button key={page}
+            initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.1 + i * 0.04 }}
+            whileHover={{ scale: 1.01 }} whileTap={{ scale: 0.97 }}
+            onClick={() => goTo(page)}
+            className="w-full glass-strong rounded-2xl px-4 py-3.5 flex items-center gap-4 text-left hover:bg-white/8 transition-all">
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center text-xl shrink-0"
+              style={{ background: "rgba(167,139,250,0.12)", border: "1px solid rgba(167,139,250,0.2)" }}>
+              {emoji}
             </div>
-          </div>
-          {isNotifBrowserSupported() && getPermissionState() !== "denied" ? (
-            <motion.button
-              whileTap={{ scale: 0.95 }}
-              onClick={handleNotifToggle}
-              disabled={notifLoading}
-              className={`w-14 h-8 rounded-full transition-colors duration-300 relative disabled:opacity-50 ${notifEnabled ? "bg-purple-500" : "bg-white/20"}`}
-            >
-              {notifLoading ? (
-                <motion.div
-                  animate={{ rotate: 360 }}
-                  transition={{ duration: 0.9, repeat: Infinity, ease: "linear" }}
-                  className="absolute inset-0 m-auto w-5 h-5 border-2 border-white/30 border-t-white rounded-full"
-                />
-              ) : (
-                <motion.div
-                  animate={{ x: notifEnabled ? 26 : 2 }}
-                  transition={{ type: "spring", stiffness: 400, damping: 30 }}
-                  className="absolute top-1 w-6 h-6 bg-white rounded-full shadow-md"
-                />
-              )}
-            </motion.button>
-          ) : (
-            <span className="text-white/30 text-xs">
-              {getPermissionState() === "denied" ? "Blocked" : "Unavailable"}
-            </span>
-          )}
-        </div>
-      </motion.div>
-
-      {/* Appearance */}
-      <motion.div
-        ref={appearanceRef}
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.15 }}
-        className="space-y-3"
-      >
-        <SectionLabel>Appearance & Feedback</SectionLabel>
-        <div className="glass-strong rounded-2xl p-5">
-          <div className="flex items-center gap-3 mb-4">
-            {currentTheme === "light" && <AnimatedIcon icon={Sun} size={20} iconCls="text-white" anim="pulse" />}
-            {currentTheme === "dark" && <AnimatedIcon icon={Moon} size={20} iconCls="text-white" anim="float" />}
-            {currentTheme === "amoled" && <AnimatedIcon icon={Zap} size={20} iconCls="text-white" anim="signal" />}
-            <div>
-              <p className="text-white font-medium">Theme Mode</p>
-              <p className="text-white/50 text-xs">
-                {currentTheme === "light" && "Bright purple gradient theme"}
-                {currentTheme === "dark" && "Deep purple gradient theme"}
-                {currentTheme === "amoled" && "Premium animated aurora background"}
-              </p>
+            <div className="flex-1 min-w-0">
+              <p className="text-white font-semibold text-sm">{title}</p>
+              <p className="text-white/40 text-xs mt-0.5 truncate">{subtitle}</p>
             </div>
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            <motion.button whileTap={{ scale: 0.95 }} onClick={() => handleThemeChange("light")}
-              className={`p-3 rounded-xl text-center transition-all ${currentTheme === "light" ? "bg-gradient-to-br from-purple-500 to-pink-500 text-white shadow-lg" : "glass text-white/70 hover:bg-white/10"}`}>
-              <AnimatedIcon icon={Sun} size={20} iconCls="mx-auto mb-1" anim="pulse" />
-              <p className="text-xs font-medium">Light</p>
-            </motion.button>
-            <motion.button whileTap={{ scale: 0.95 }} onClick={() => handleThemeChange("dark")}
-              className={`p-3 rounded-xl text-center transition-all ${currentTheme === "dark" ? "bg-gradient-to-br from-indigo-600 to-purple-600 text-white shadow-lg" : "glass text-white/70 hover:bg-white/10"}`}>
-              <AnimatedIcon icon={Moon} size={20} iconCls="mx-auto mb-1" anim="float" />
-              <p className="text-xs font-medium">Dark</p>
-            </motion.button>
-            <motion.button whileTap={{ scale: 0.95 }} onClick={() => handleThemeChange("amoled")}
-              className={`p-3 rounded-xl text-center transition-all ${currentTheme === "amoled" ? "bg-black text-white shadow-lg shadow-purple-500/50 ring-2 ring-purple-500" : "glass text-white/70 hover:bg-white/10"}`}>
-              <AnimatedIcon icon={Zap} size={20} iconCls="mx-auto mb-1" anim="signal" />
-              <p className="text-xs font-medium">AMOLED</p>
-            </motion.button>
-          </div>
-          {currentTheme === "amoled" && (
-            <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="mt-3 pt-3 border-t border-white/10">
-              <p className="text-white/60 text-xs leading-relaxed">
-                ✨ AMOLED mode features a continuously animated aurora background with flowing energy waves, neural network connections, and particle effects — optimized for OLED displays.
-              </p>
-            </motion.div>
-          )}
-        </div>
-
-        <ToggleCard icon={soundsEnabled ? Volume2 : VolumeX} title="Sound Effects" description="Enable or disable app sounds" enabled={soundsEnabled} onToggle={handleSoundsToggle} />
-        <ToggleCard icon={Vibrate} title="Haptic Feedback" description="Enable vibration feedback" enabled={hapticsEnabled} onToggle={handleHapticsToggle} />
-
-        <div className="glass-strong rounded-2xl p-4">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-3">
-              {ttsEnabled
-                ? <AnimatedIcon icon={Volume2} size={20} iconCls="text-white" anim="signal" />
-                : <AnimatedIcon icon={VolumeX} size={20} iconCls="text-white" anim="breathe" />}
-              <div>
-                <p className="text-white font-medium">Voice Alerts</p>
-                <p className="text-white/50 text-xs">Enable text-to-speech announcements</p>
-              </div>
-            </div>
-            <motion.button whileTap={{ scale: 0.95 }} onClick={handleTTSToggle}
-              className={`w-14 h-8 rounded-full transition-colors duration-300 relative ${ttsEnabled ? "bg-green-500" : "bg-white/20"}`}>
-              <motion.div animate={{ x: ttsEnabled ? 26 : 2 }} transition={{ type: "spring", stiffness: 400, damping: 30 }}
-                className="absolute top-1 w-6 h-6 bg-white rounded-full shadow-md" />
-            </motion.button>
-          </div>
-          {ttsEnabled && (
-            <motion.button initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
-              whileTap={{ scale: 0.98 }} onClick={() => openSheet("ttsSettings", appearanceRef)}
-              className="w-full mt-3 py-2 glass rounded-xl text-white/70 text-sm hover:bg-white/10 transition-all">
-              Configure Voice Settings
-            </motion.button>
-          )}
-        </div>
+            <ChevronRight size={16} className="text-white/25 shrink-0" />
+          </motion.button>
+        ))}
       </motion.div>
-
-      {/* AI Companion */}
-      <motion.div ref={companionRef} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.19 }} className="space-y-3">
-        <SectionLabel>AI Companion</SectionLabel>
-        <div className="glass-strong rounded-2xl p-5">
-          <div className="flex items-center gap-3 mb-4">
-            <AnimatedIcon icon={User} size={20} iconCls="text-white" anim="breathe" />
-            <div>
-              <p className="text-white font-medium">AI Assistant Style</p>
-              <p className="text-white/50 text-xs">Choose your AI companion</p>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            {([
-              { key: "male" as const, label: "Alex", icon: "👨‍💼", desc: "Male Assistant" },
-              { key: "female" as const, label: "Aria", icon: "👩‍💼", desc: "Female Assistant" },
-              { key: "robot" as const, label: "Cypher", icon: "🤖", desc: "Robot Assistant" },
-              { key: "minimal" as const, label: "Dot", icon: "⚫", desc: "Minimal Orb" },
-              { key: "none" as const, label: "None", icon: "➖", desc: "No Assistant" },
-            ] as const).map(({ key, label, icon, desc }) => (
-              <motion.button key={key} whileTap={{ scale: 0.95 }}
-                onClick={() => { companionManager.setCompanion(key); setSelectedCompanion(key); sounds.playClick(); haptics.light(); toast.success(`AI Companion: ${label}`); }}
-                className={`p-3 rounded-xl text-center transition-all ${selectedCompanion === key ? "bg-gradient-to-br from-purple-500 to-pink-500 text-white shadow-lg" : "glass text-white/70 hover:bg-white/10"}`}>
-                <div className="text-2xl mb-1">{icon}</div>
-                <p className="text-xs font-semibold">{label}</p>
-                <p className="text-white/40 text-[10px] mt-0.5">{desc}</p>
-              </motion.button>
-            ))}
-          </div>
-        </div>
-      </motion.div>
-
-      {/* Data Management */}
-      <motion.div ref={dataRef} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="space-y-3">
-        <SectionLabel>Data Management</SectionLabel>
-        <div ref={timetableCardRef}>
-          <SettingCard icon={Calendar} title="Edit Timetable" description="Modify your class schedule" onClick={() => openSheet("editTimetable", timetableCardRef)} />
-        </div>
-        <div ref={backupCardRef}>
-          <SettingCard icon={Download} title="Backup Data" description="Create a backup of all your data" onClick={() => openSheet("backup", backupCardRef)} />
-        </div>
-        <SettingCard icon={Upload} title="Restore Data" description="Restore from a previous backup" onClick={() => openSheet("restore", dataRef)} />
-        <SettingCard icon={Archive} title="End Semester" description="Archive current semester data" onClick={() => openSheet("endSemester", dataRef)} danger />
-
-        {/* Storage Usage */}
-        <div className="glass-strong rounded-2xl p-4">
-          <div className="flex items-center gap-2 mb-4">
-            <HardDrive size={18} className="text-white/70" />
-            <p className="text-white font-medium">Storage Usage</p>
-          </div>
-          <StorageUsage />
-        </div>
-      </motion.div>
-
-      {/* Animation Mode */}
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.22 }} className="space-y-3">
-        <SectionLabel>Animations</SectionLabel>
-        <div className="glass-strong rounded-2xl p-5">
-          <div className="flex items-center gap-3 mb-4">
-            <AnimatedIcon icon={Sparkles} size={20} iconCls="text-white" anim="pulse" />
-            <div>
-              <p className="text-white font-medium">Animation Mode</p>
-              <p className="text-white/50 text-xs">Control animation intensity</p>
-            </div>
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            {([
-              { key: "off" as const, label: "Off", desc: "No animations" },
-              { key: "balanced" as const, label: "Balanced", desc: "Essential only" },
-              { key: "high" as const, label: "High", desc: "All effects" },
-            ]).map(({ key, label, desc }) => (
-              <motion.button key={key} whileTap={{ scale: 0.95 }}
-                onClick={() => { animationMode.set(key); setCurrentAnimMode(key); sounds.playClick(); haptics.light(); toast.success(`Animation: ${label}`); }}
-                className={`p-3 rounded-xl text-center transition-all ${currentAnimMode === key ? "bg-gradient-to-br from-purple-500 to-pink-500 text-white shadow-lg" : "glass text-white/70 hover:bg-white/10"}`}>
-                <p className="text-xs font-semibold">{label}</p>
-                <p className="text-white/50 text-[10px] mt-0.5">{desc}</p>
-              </motion.button>
-            ))}
-          </div>
-        </div>
-      </motion.div>
-
-      {/* Auto Logout */}
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.24 }} className="space-y-3">
-        <SectionLabel>Security</SectionLabel>
-        <div className="glass-strong rounded-2xl p-5">
-          <div className="flex items-center gap-3 mb-4">
-            <AnimatedIcon icon={Timer} size={20} iconCls="text-white" anim="breathe" />
-            <div>
-              <p className="text-white font-medium">Auto Logout</p>
-              <p className="text-white/50 text-xs">Logout after inactivity</p>
-            </div>
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            {([
-              { key: "5" as const, label: "5m" },
-              { key: "10" as const, label: "10m" },
-              { key: "15" as const, label: "15m" },
-              { key: "30" as const, label: "30m" },
-              { key: "60" as const, label: "1h" },
-              { key: "never" as const, label: "Never" },
-            ]).map(({ key, label }) => (
-              <motion.button key={key} whileTap={{ scale: 0.95 }}
-                onClick={() => { setAutoLogoutTimeout(key); setAutoLogout(key); sounds.playClick(); haptics.light(); toast.success(`Auto logout: ${label}`); }}
-                className={`py-2.5 rounded-xl text-sm font-medium transition-all ${autoLogout === key ? "bg-white text-purple-600" : "glass text-white/70 hover:bg-white/10"}`}>
-                {label}
-              </motion.button>
-            ))}
-          </div>
-        </div>
-      </motion.div>
-
-      {/* Help & Support */}
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 }} className="space-y-3">
-        <SectionLabel>Help & Support</SectionLabel>
-        <SettingCard icon={HelpCircle} title="Help Center" description="Shortcuts, FAQs, and feature guide" onClick={() => openSheet("help")} />
-      </motion.div>
-
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.26 }}>
-        <CreatorCard animMode={currentAnimMode} />
-      </motion.div>
-
-      <AppShareButton />
 
       {/* Logout */}
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.28 }}>
-        <motion.button
-          whileHover={{ scale: 1.02 }}
-          whileTap={{ scale: 0.98 }}
+      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.42 }}>
+        <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}
           onClick={() => { setShowLogoutConfirm(true); sounds.playClick(); haptics.medium(); }}
-          className="w-full glass-strong rounded-2xl p-4 flex items-center justify-center gap-3 text-red-400 hover:bg-red-500/10 transition-all border border-red-500/20"
-        >
+          className="w-full glass-strong rounded-2xl p-4 flex items-center justify-center gap-3 text-red-400 hover:bg-red-500/10 transition-all border border-red-500/20">
           <AnimatedIcon icon={LogOut} size={20} anim="bounce" />
-          <span className="font-medium">Logout</span>
+          <span className="font-semibold">Logout</span>
         </motion.button>
       </motion.div>
 
-      {/* Modals */}
-      <AnimatePresence>
-        {showLogoutConfirm && <LogoutConfirmModal onConfirm={doLogout} onClose={() => setShowLogoutConfirm(false)} />}
-        {showModal === "changePassword" && <ChangePasswordModal onClose={() => setShowModal(null)} />}
-        {showModal === "changePIN" && <ChangePINModal onClose={() => setShowModal(null)} />}
-        {showModal === "changePattern" && <PatternSetupModal onClose={() => setShowModal(null)} />}
-        {showModal === "securityQuestion" && <SecurityQuestionModal onClose={() => setShowModal(null)} />}
-        {showModal === "help" && <HelpCenterModal onClose={() => setShowModal(null)} />}
-        {showModal === "editProfile" && <EditProfileModal onClose={() => setShowModal(null)} />}
-        {showModal === "backup" && <BackupModal onClose={() => setShowModal(null)} />}
-        {showModal === "restore" && <RestoreModal onClose={() => setShowModal(null)} />}
-        {showModal === "endSemester" && <EndSemesterModal onClose={() => setShowModal(null)} />}
-        {showModal === "editTimetable" && <EditTimetableModal onClose={() => setShowModal(null)} />}
-        {showModal === "ttsSettings" && <TTSSettingsModal onClose={() => setShowModal(null)} />}
-      </AnimatePresence>
-
-      <FaceScan
-        mode="register"
-        userId={user.id || "user"}
-        userName={user.name || "User"}
-        isOpen={showFaceScan}
-        onSuccess={handleFaceRegistrationSuccess}
-        onCancel={handleFaceScanCancel}
-      />
+      {modals}
+      {faceScanLayer}
     </div>
+  );
+}
+
+// ── Sub-page wrapper (slides in from right) ───────────────────────────────────
+function SubPageWrapper({ title, onBack, children }: { title: string; onBack: () => void; children: React.ReactNode }) {
+  return (
+    <motion.div
+      initial={{ x: "100%", opacity: 0 }}
+      animate={{ x: 0, opacity: 1 }}
+      exit={{ x: "100%", opacity: 0 }}
+      transition={{ type: "spring", stiffness: 380, damping: 38, mass: 0.9 }}
+      className="min-h-screen"
+      style={{ willChange: "transform" }}
+    >
+      {/* Back header */}
+      <div className="sticky top-0 z-20 px-4 pt-4 pb-3"
+        style={{ background: "rgba(0,0,0,0.15)", backdropFilter: "blur(16px)" }}>
+        <div className="flex items-center gap-3">
+          <motion.button whileTap={{ scale: 0.9 }} onClick={onBack}
+            className="w-9 h-9 glass rounded-xl flex items-center justify-center border border-white/15 hover:bg-white/10 transition-all">
+            <ChevronRight size={18} className="text-white rotate-180" />
+          </motion.button>
+          <h1 className="text-xl font-bold text-white">{title}</h1>
+        </div>
+      </div>
+      <div className="p-4 pt-2 pb-24 space-y-3">
+        {children}
+      </div>
+    </motion.div>
   );
 }
 
