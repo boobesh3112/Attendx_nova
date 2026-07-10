@@ -1,6 +1,9 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { CheckCircle, XCircle, Briefcase, Coffee, MoreHorizontal, Save, Lock, Unlock, MessageCircle, AlertCircle, BookOpen, Clock, User } from "lucide-react";
+import {
+  CheckCircle, XCircle, Briefcase, Coffee, MoreHorizontal, Save, Lock, Unlock,
+  MessageCircle, AlertCircle, BookOpen, Clock, SlidersHorizontal, X, ArrowUpDown
+} from "lucide-react";
 import { AnimatedIcon } from "../components/AnimatedIcon";
 import { toast } from "sonner";
 import { storage } from "../utils/storage";
@@ -10,6 +13,7 @@ import { timetableEngine } from "../utils/timetable";
 import { format } from "date-fns";
 import { pushNotifications } from "../utils/pushNotifications";
 import { SuccessCheckmark } from "../components/SuccessCheckmark";
+import { timeRange12h } from "../utils/timeFormat";
 
 type AttendanceStatus = "present" | "absent" | "onduty" | "leave" | "other";
 
@@ -18,263 +22,287 @@ interface StudentAttendance {
   status: AttendanceStatus;
 }
 
+// ─── Sort options ─────────────────────────────────────────────────────────────
+
+type SortKey =
+  | "rollNo"
+  | "nameAZ"
+  | "nameZA"
+  | "highestPct"
+  | "lowestPct"
+  | "presentFirst"
+  | "absentFirst"
+  | "odFirst"
+  | "leaveFirst"
+  | "dayScholar"
+  | "hosteller"
+  | "registerNo"
+  | "recentlyMarked"
+  | "notYetMarked"
+  | "defaulters"
+  | "above90"
+  | "below75";
+
+interface SortOption {
+  key: SortKey;
+  label: string;
+  group: string;
+}
+
+const SORT_OPTIONS: SortOption[] = [
+  { key: "rollNo",         label: "Roll Number",           group: "Default"       },
+  { key: "nameAZ",         label: "Name A → Z",            group: "Name"          },
+  { key: "nameZA",         label: "Name Z → A",            group: "Name"          },
+  { key: "highestPct",     label: "Highest Attendance %",  group: "Attendance %"  },
+  { key: "lowestPct",      label: "Lowest Attendance %",   group: "Attendance %"  },
+  { key: "presentFirst",   label: "Present First",         group: "Status"        },
+  { key: "absentFirst",    label: "Absent First",          group: "Status"        },
+  { key: "odFirst",        label: "On Duty First",         group: "Status"        },
+  { key: "leaveFirst",     label: "Leave First",           group: "Status"        },
+  { key: "dayScholar",     label: "Day Scholar",           group: "Category"      },
+  { key: "hosteller",      label: "Hosteller",             group: "Category"      },
+  { key: "registerNo",     label: "Register Number",       group: "Category"      },
+  { key: "recentlyMarked", label: "Recently Marked",       group: "Marking"       },
+  { key: "notYetMarked",   label: "Not Yet Marked",        group: "Marking"       },
+  { key: "defaulters",     label: "Defaulters (< 75%)",    group: "Filters"       },
+  { key: "above90",        label: "Above 90%",             group: "Filters"       },
+  { key: "below75",        label: "Below 75%",             group: "Filters"       },
+];
+
+const SORT_GROUPS = Array.from(new Set(SORT_OPTIONS.map(o => o.group)));
+
+const SORT_PERSIST_KEY = "attendx_mark_sort";
+
+// ─── helpers ──────────────────────────────────────────────────────────────────
+
+function getStudentAttendancePct(studentId: string, allAttendance: Record<string, any>): number {
+  let total = 0, present = 0;
+  Object.values(allAttendance).forEach((day: any) => {
+    if (day?.records) {
+      const rec = day.records.find((r: any) => r.studentId === studentId);
+      if (rec) { total++; if (rec.status === "present" || rec.status === "onduty") present++; }
+    }
+  });
+  return total === 0 ? 100 : Math.round((present / total) * 100);
+}
+
+function sortStudents(
+  students: any[],
+  sortKey: SortKey,
+  attendance: Record<string, AttendanceStatus>,
+  allAttendance: Record<string, any>
+): any[] {
+  const arr = [...students];
+  switch (sortKey) {
+    case "rollNo":
+      return arr.sort((a, b) => (a.rollNo || "").localeCompare(b.rollNo || "", undefined, { numeric: true }));
+    case "nameAZ":
+      return arr.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    case "nameZA":
+      return arr.sort((a, b) => (b.name || "").localeCompare(a.name || ""));
+    case "highestPct":
+      return arr.sort((a, b) => getStudentAttendancePct(b.id, allAttendance) - getStudentAttendancePct(a.id, allAttendance));
+    case "lowestPct":
+      return arr.sort((a, b) => getStudentAttendancePct(a.id, allAttendance) - getStudentAttendancePct(b.id, allAttendance));
+    case "presentFirst":
+      return arr.sort((a, b) => (attendance[b.id] === "present" ? 1 : 0) - (attendance[a.id] === "present" ? 1 : 0));
+    case "absentFirst":
+      return arr.sort((a, b) => (attendance[b.id] === "absent" ? 1 : 0) - (attendance[a.id] === "absent" ? 1 : 0));
+    case "odFirst":
+      return arr.sort((a, b) => (attendance[b.id] === "onduty" ? 1 : 0) - (attendance[a.id] === "onduty" ? 1 : 0));
+    case "leaveFirst":
+      return arr.sort((a, b) => (attendance[b.id] === "leave" ? 1 : 0) - (attendance[a.id] === "leave" ? 1 : 0));
+    case "dayScholar":
+      return arr.filter(s => s.category === "Day Scholar" || !s.hosteller).concat(
+             arr.filter(s => s.category !== "Day Scholar" && s.hosteller));
+    case "hosteller":
+      return arr.filter(s => s.hosteller || s.category === "Hosteller").concat(
+             arr.filter(s => !s.hosteller && s.category !== "Hosteller"));
+    case "registerNo":
+      return arr.sort((a, b) => (a.registerNo || a.regNo || "").localeCompare(b.registerNo || b.regNo || "", undefined, { numeric: true }));
+    case "recentlyMarked":
+      return arr.sort((a, b) => (attendance[b.id] ? 1 : 0) - (attendance[a.id] ? 1 : 0));
+    case "notYetMarked":
+      return arr.sort((a, b) => (!attendance[a.id] ? -1 : 1) - (!attendance[b.id] ? -1 : 1));
+    case "defaulters":
+      return arr.filter(s => getStudentAttendancePct(s.id, allAttendance) < 75).concat(
+             arr.filter(s => getStudentAttendancePct(s.id, allAttendance) >= 75));
+    case "above90":
+      return arr.filter(s => getStudentAttendancePct(s.id, allAttendance) >= 90).concat(
+             arr.filter(s => getStudentAttendancePct(s.id, allAttendance) < 90));
+    case "below75":
+      return arr.filter(s => getStudentAttendancePct(s.id, allAttendance) < 75).concat(
+             arr.filter(s => getStudentAttendancePct(s.id, allAttendance) >= 75));
+    default:
+      return arr;
+  }
+}
+
+// ─── Main component ───────────────────────────────────────────────────────────
+
 export function Mark() {
-  const [students, setStudents] = useState<any[]>([]);
-  const [attendance, setAttendance] = useState<{ [key: string]: AttendanceStatus }>({});
-  const [isLocked, setIsLocked] = useState(false);
+  const [students, setStudents]           = useState<any[]>([]);
+  const [attendance, setAttendance]       = useState<Record<string, AttendanceStatus>>({});
+  const [allAttendance, setAllAttendance] = useState<Record<string, any>>({});
+  const [isLocked, setIsLocked]           = useState(false);
   const [showSaveSuccess, setShowSaveSuccess] = useState(false);
+  const [sortKey, setSortKey]             = useState<SortKey>(() => (localStorage.getItem(SORT_PERSIST_KEY) as SortKey) || "rollNo");
+  const [showSortSheet, setShowSortSheet] = useState(false);
+  const [search, setSearch]               = useState("");
+
   const today = useMemo(() => format(new Date(), "yyyy-MM-dd"), []);
 
   useEffect(() => {
-    // Load students
     const loadedStudents = storage.getStudents();
     setStudents(loadedStudents);
-
-    // Load today's attendance if exists
     const todayAttendance = storage.getAttendance(today);
     if (todayAttendance.records) {
-      const attendanceMap: { [key: string]: AttendanceStatus } = {};
-      todayAttendance.records.forEach((record: StudentAttendance) => {
-        attendanceMap[record.studentId] = record.status;
-      });
-      setAttendance(attendanceMap);
+      const map: Record<string, AttendanceStatus> = {};
+      todayAttendance.records.forEach((r: StudentAttendance) => { map[r.studentId] = r.status; });
+      setAttendance(map);
       setIsLocked(todayAttendance.locked || false);
     }
+    setAllAttendance(storage.getAttendance());
   }, [today]);
 
-  // Check if it's break time (computed value, no state updates)
   const isBreakTime = useMemo(() => {
-    const now = new Date();
-    const hours = now.getHours();
-    const minutes = now.getMinutes();
-    const currentTime = hours * 60 + minutes;
-
-    // Break times: 10:20-10:40, 14:55-15:10
-    const breakTimes = [
-      { start: 10 * 60 + 20, end: 10 * 60 + 40 },
-      { start: 14 * 60 + 55, end: 15 * 60 + 10 }
-    ];
-
-    return breakTimes.some(({ start, end }) => currentTime >= start && currentTime <= end);
+    const status = timetableEngine.getClassStatus();
+    return status === "break" || status === "lunch";
   }, []);
+
+  const currentPeriod = timetableEngine.getCurrentPeriod();
 
   const shouldShowWhatsAppReminder = Object.keys(attendance).length > 0;
 
   const handleMarkAll = (status: AttendanceStatus) => {
-    if (isLocked) {
-      toast.error("Attendance is locked. Unlock to edit.");
-      haptics.error();
-      sounds.playError();
-      return;
-    }
-
-    const newAttendance: { [key: string]: AttendanceStatus } = {};
-    students.forEach(student => {
-      newAttendance[student.id] = status;
-    });
+    if (isLocked) { toast.error("Attendance is locked. Unlock to edit."); haptics.error(); sounds.playError(); return; }
+    const newAttendance: Record<string, AttendanceStatus> = {};
+    students.forEach(s => { newAttendance[s.id] = status; });
     setAttendance(newAttendance);
-    haptics.success();
-    sounds.playSuccess();
+    haptics.success(); sounds.playSuccess();
     toast.success(`Marked all as ${status}`);
   };
 
   const handleMarkStudent = (studentId: string, status: AttendanceStatus) => {
-    if (isLocked) {
-      toast.error("Attendance is locked. Unlock to edit.");
-      haptics.error();
-      sounds.playError();
-      return;
-    }
-
-    setAttendance(prev => ({
-      ...prev,
-      [studentId]: status
-    }));
-    haptics.light();
-    sounds.playClick();
+    if (isLocked) { toast.error("Attendance is locked. Unlock to edit."); haptics.error(); sounds.playError(); return; }
+    setAttendance(prev => ({ ...prev, [studentId]: status }));
+    haptics.light(); sounds.playClick();
   };
 
   const handleSaveAttendance = () => {
-    if (Object.keys(attendance).length === 0) {
-      toast.error("Please mark attendance for at least one student");
-      haptics.error();
-      sounds.playError();
-      return;
-    }
-
-    const records: StudentAttendance[] = Object.entries(attendance).map(([studentId, status]) => ({
-      studentId,
-      status
-    }));
-
+    if (Object.keys(attendance).length === 0) { toast.error("Please mark attendance for at least one student"); haptics.error(); sounds.playError(); return; }
+    const records: StudentAttendance[] = Object.entries(attendance).map(([studentId, status]) => ({ studentId, status }));
     storage.saveAttendance(today, { records });
     setIsLocked(true);
-    haptics.success();
-    sounds.playSuccess();
+    haptics.success(); sounds.playSuccess();
     toast.success("Attendance saved and locked successfully!");
     setShowSaveSuccess(true);
-
-    // Push notification: daily summary
     const presentCount = records.filter(r => r.status === "present" || r.status === "onduty").length;
     pushNotifications.notifyDailySummary(presentCount, records.length);
-
-    // Low attendance warning — check per student if below 75%
-    const allAttendance = storage.getAttendance();
-    const students = storage.getStudents();
-    students.forEach((student: { id: string; name: string }) => {
+    const allA = storage.getAttendance();
+    setAllAttendance(allA);
+    storage.getStudents().forEach((student: { id: string; name: string }) => {
       let total = 0, present = 0;
-      Object.values(allAttendance).forEach((day: any) => {
+      Object.values(allA).forEach((day: any) => {
         if (day?.records) {
           const rec = day.records.find((r: any) => r.studentId === student.id);
-          if (rec) {
-            total++;
-            if (rec.status === "present" || rec.status === "onduty") present++;
-          }
+          if (rec) { total++; if (rec.status === "present" || rec.status === "onduty") present++; }
         }
       });
-      if (total >= 5) {
-        const pct = Math.round((present / total) * 100);
-        if (pct < 75) {
-          pushNotifications.notifyLowAttendance(student.name, pct);
-        }
-      }
+      if (total >= 5 && Math.round((present / total) * 100) < 75)
+        pushNotifications.notifyLowAttendance(student.name, Math.round((present / total) * 100));
     });
   };
 
   const handleUnlock = () => {
-    // In a real app, this would require fingerprint verification
     toast.info("Biometric authentication not available on web. Unlocking...");
     storage.unlockAttendance(today);
     setIsLocked(false);
-    haptics.medium();
-    sounds.playClick();
+    haptics.medium(); sounds.playClick();
     toast.success("Attendance unlocked for editing");
-  };
-
-  const getAttendanceStats = () => {
-    const total = students.length;
-    const marked = Object.keys(attendance).length;
-    const present = Object.values(attendance).filter(s => s === "present").length;
-    const absent = Object.values(attendance).filter(s => s === "absent").length;
-    const onduty = Object.values(attendance).filter(s => s === "onduty").length;
-    const leave = Object.values(attendance).filter(s => s === "leave").length;
-    const other = Object.values(attendance).filter(s => s === "other").length;
-
-    return { total, marked, present, absent, onduty, leave, other };
-  };
-
-  const stats = getAttendanceStats();
-
-  const generateWhatsAppMessage = () => {
-    const now = new Date();
-    const hours = now.getHours();
-    let greeting = "Good Morning";
-    if (hours >= 12 && hours < 17) greeting = "Good Afternoon";
-    else if (hours >= 17) greeting = "Good Evening";
-
-    const absentStudents = students.filter(s => attendance[s.id] === "absent");
-    const onDutyStudents = students.filter(s => attendance[s.id] === "onduty");
-
-    // Determine which period(s)
-    const minutes = hours * 60 + now.getMinutes();
-    let periodText = "Today's";
-
-    if (minutes >= 8 * 60 + 40 && minutes < 10 * 60 + 20) {
-      periodText = "(1st and 2nd hour)";
-    } else if (minutes >= 10 * 60 + 40 && minutes < 12 * 60 + 20) {
-      periodText = "(3rd and 4th hour)";
-    }
-
-    let message = `${greeting} Sir/Ma'am,\n\n${periodText} absentees:\n\n`;
-
-    if (absentStudents.length > 0) {
-      absentStudents.forEach((student, index) => {
-        message += `${index + 1}. ${student.name} (${student.rollNo})\n`;
-      });
-    } else {
-      message += "None\n";
-    }
-
-    if (onDutyStudents.length > 0) {
-      message += `\nOn Duty:\n\n`;
-      onDutyStudents.forEach((student, index) => {
-        message += `${index + 1}. ${student.name} (${student.rollNo})\n`;
-      });
-    }
-
-    message += `\nThank You`;
-
-    return encodeURIComponent(message);
   };
 
   const handleWhatsApp = (business = false) => {
     const setupData = JSON.parse(localStorage.getItem("setupData") || "{}");
     const tutorPhone = setupData.tutorPhone?.replace(/\D/g, "") || "";
+    if (!tutorPhone) { toast.error("Tutor phone number not set"); return; }
 
-    if (!tutorPhone) {
-      toast.error("Tutor phone number not set");
-      return;
-    }
+    const now = new Date();
+    const hours = now.getHours();
+    let greeting = hours < 12 ? "Good Morning" : hours < 17 ? "Good Afternoon" : "Good Evening";
+    const absentStudents = students.filter(s => attendance[s.id] === "absent");
+    const onDutyStudents = students.filter(s => attendance[s.id] === "onduty");
+    let message = `${greeting} Sir/Ma'am,\n\nToday's absentees:\n\n`;
+    if (absentStudents.length > 0) absentStudents.forEach((s, i) => { message += `${i + 1}. ${s.name} (${s.rollNo})\n`; });
+    else message += "None\n";
+    if (onDutyStudents.length > 0) { message += `\nOn Duty:\n\n`; onDutyStudents.forEach((s, i) => { message += `${i + 1}. ${s.name} (${s.rollNo})\n`; }); }
+    message += `\nThank You`;
 
-    const message = generateWhatsAppMessage();
     const url = business
-      ? `https://api.whatsapp.com/send?phone=${tutorPhone}&text=${message}`
-      : `https://wa.me/${tutorPhone}?text=${message}`;
-
+      ? `https://api.whatsapp.com/send?phone=${tutorPhone}&text=${encodeURIComponent(message)}`
+      : `https://wa.me/${tutorPhone}?text=${encodeURIComponent(message)}`;
     window.open(url, "_blank");
-    haptics.medium();
-    sounds.playNotification();
+    haptics.medium(); sounds.playNotification();
+  };
+
+  // ── Sorted + filtered list ──────────────────────────────────────────────────
+
+  const filteredSorted = useMemo(() => {
+    const q = search.toLowerCase().trim();
+    const base = q
+      ? students.filter(s =>
+          (s.name || "").toLowerCase().includes(q) ||
+          (s.rollNo || "").toLowerCase().includes(q) ||
+          (s.registerNo || s.regNo || "").toLowerCase().includes(q)
+        )
+      : students;
+    return sortStudents(base, sortKey, attendance, allAttendance);
+  }, [students, sortKey, attendance, allAttendance, search]);
+
+  const stats = useMemo(() => ({
+    total:   students.length,
+    marked:  Object.keys(attendance).length,
+    present: Object.values(attendance).filter(s => s === "present").length,
+    absent:  Object.values(attendance).filter(s => s === "absent").length,
+    onduty:  Object.values(attendance).filter(s => s === "onduty").length,
+    leave:   Object.values(attendance).filter(s => s === "leave").length,
+  }), [students, attendance]);
+
+  const activeSortLabel = SORT_OPTIONS.find(o => o.key === sortKey)?.label || "Roll Number";
+
+  const handleSort = (key: SortKey) => {
+    setSortKey(key);
+    localStorage.setItem(SORT_PERSIST_KEY, key);
+    setShowSortSheet(false);
+    haptics.light();
   };
 
   if (students.length === 0) {
     return (
       <div className="min-h-screen p-4 space-y-6">
-        <motion.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-        >
+        <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }}>
           <h1 className="text-2xl font-bold text-white mb-2">Mark Attendance</h1>
           <p className="text-white/70">Track student attendance for today</p>
         </motion.div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="glass-strong rounded-2xl p-6 text-center"
-        >
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="glass-strong rounded-2xl p-6 text-center">
           <AnimatedIcon icon={AlertCircle} size={64} iconCls="text-yellow-400 mx-auto mb-4" anim="shake" />
           <h2 className="text-xl font-semibold text-white mb-2">No Students Added</h2>
-          <p className="text-white/70">
-            Please add students from the Students page to start marking attendance.
-          </p>
+          <p className="text-white/70">Please add students from the Students page to start marking attendance.</p>
         </motion.div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen p-4 space-y-6 pb-32">
-      {/* Save success checkmark */}
-      <SuccessCheckmark
-        show={showSaveSuccess}
-        onDone={() => setShowSaveSuccess(false)}
-        message="Attendance Saved!"
-      />
+    <div className="min-h-screen p-4 space-y-4 pb-32">
+      <SuccessCheckmark show={showSaveSuccess} onDone={() => setShowSaveSuccess(false)} message="Attendance Saved!" />
 
       {/* Header */}
-      <motion.div
-        initial={{ opacity: 0, y: -20 }}
-        animate={{ opacity: 1, y: 0 }}
-      >
+      <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }}>
         <div className="flex items-center justify-between mb-2">
           <h1 className="text-2xl font-bold text-white">Mark Attendance</h1>
-          <motion.button
-            whileTap={{ scale: 0.9 }}
-            onClick={isLocked ? handleUnlock : handleSaveAttendance}
-            className={`glass px-4 py-2 rounded-xl flex items-center gap-2 ${
-              isLocked ? "text-yellow-400" : "text-green-400"
-            }`}
-          >
+          <motion.button whileTap={{ scale: 0.9 }} onClick={isLocked ? handleUnlock : handleSaveAttendance}
+            className={`glass px-4 py-2 rounded-xl flex items-center gap-2 ${isLocked ? "text-yellow-400" : "text-green-400"}`}>
             {isLocked
               ? <AnimatedIcon icon={Lock} size={18} anim="scan" />
               : <AnimatedIcon icon={Save} size={18} anim="bounce" />}
@@ -285,15 +313,9 @@ export function Mark() {
       </motion.div>
 
       {/* Current Period Info */}
-      {timetableEngine.getCurrentPeriod() && (
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="glass-strong rounded-2xl p-4"
-          style={{
-            borderLeft: `4px solid ${timetableEngine.getCurrentPeriod()?.color || "#8b5cf6"}`
-          }}
-        >
+      {currentPeriod && (
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
+          className="glass-strong rounded-2xl p-4" style={{ borderLeft: `4px solid ${currentPeriod.color || "#8b5cf6"}` }}>
           <div className="flex items-center gap-2 mb-3">
             <AnimatedIcon icon={BookOpen} size={20} iconCls="text-purple-400" anim="float" />
             <h3 className="text-sm font-semibold text-white">CURRENT PERIOD</h3>
@@ -301,129 +323,154 @@ export function Mark() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <p className="text-white/60 text-xs mb-1">Subject</p>
-              <p className="text-white font-semibold">{timetableEngine.getCurrentPeriod()?.subjectName}</p>
-              <p className="text-white/60 text-xs">{timetableEngine.getCurrentPeriod()?.subjectCode}</p>
+              <p className="text-white font-semibold">{currentPeriod.subjectName}</p>
+              <p className="text-white/60 text-xs">{currentPeriod.subjectCode}</p>
             </div>
             <div>
               <p className="text-white/60 text-xs mb-1">Faculty</p>
-              <p className="text-white font-semibold">
-                {timetableEngine.getCurrentPeriod()?.facultyName} {timetableEngine.getCurrentPeriod()?.facultyGender}
-              </p>
+              <p className="text-white font-semibold">{currentPeriod.facultyName} {currentPeriod.facultyGender}</p>
             </div>
           </div>
-          <div className="flex items-center gap-4 mt-3 pt-3 border-t border-white/10">
-            <div className="flex items-center gap-2 text-white/70 text-xs">
-              <Clock size={14} />
-              <span>
-                {timetableEngine.getCurrentPeriod()?.startTime} - {timetableEngine.getCurrentPeriod()?.endTime}
-              </span>
-            </div>
-            <div className="flex items-center gap-2 text-white/70 text-xs">
-              <span>{timetableEngine.getCurrentPeriod()?.periodNumber}</span>
-            </div>
+          <div className="flex items-center gap-2 mt-3 pt-3 border-t border-white/10 text-white/70 text-xs">
+            <Clock size={14} />
+            <span>{timeRange12h(currentPeriod.startTime, currentPeriod.endTime)}</span>
+            <span className="ml-auto">{currentPeriod.periodNumber}</span>
           </div>
         </motion.div>
       )}
 
       {/* Stats */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="glass-strong rounded-2xl p-4"
-      >
+      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="glass-strong rounded-2xl p-4">
         <div className="grid grid-cols-4 gap-2 text-center">
-          <div>
-            <p className="text-white text-2xl font-bold">{stats.present}</p>
-            <p className="text-green-400 text-xs">Present</p>
-          </div>
-          <div>
-            <p className="text-white text-2xl font-bold">{stats.absent}</p>
-            <p className="text-red-400 text-xs">Absent</p>
-          </div>
-          <div>
-            <p className="text-white text-2xl font-bold">{stats.onduty}</p>
-            <p className="text-blue-400 text-xs">On Duty</p>
-          </div>
-          <div>
-            <p className="text-white text-2xl font-bold">{stats.marked}/{stats.total}</p>
-            <p className="text-white/70 text-xs">Marked</p>
-          </div>
+          <div><p className="text-white text-2xl font-bold">{stats.present}</p><p className="text-green-400 text-xs">Present</p></div>
+          <div><p className="text-white text-2xl font-bold">{stats.absent}</p><p className="text-red-400 text-xs">Absent</p></div>
+          <div><p className="text-white text-2xl font-bold">{stats.onduty}</p><p className="text-blue-400 text-xs">On Duty</p></div>
+          <div><p className="text-white text-2xl font-bold">{stats.marked}/{stats.total}</p><p className="text-white/70 text-xs">Marked</p></div>
         </div>
       </motion.div>
 
       {/* Quick Actions */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.1 }}
-        className="grid grid-cols-2 gap-3"
-      >
-        <motion.button
-          whileHover={{ scale: 1.02 }}
-          whileTap={{ scale: 0.98 }}
-          onClick={() => handleMarkAll("present")}
-          disabled={isLocked}
-          className="py-4 bg-green-500 hover:bg-green-600 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-2xl font-semibold flex items-center justify-center gap-2 ripple shadow-lg"
-        >
-          <AnimatedIcon icon={CheckCircle} size={20} anim="pulse" />
-          All Present
+      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="grid grid-cols-2 gap-3">
+        <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
+          onClick={() => handleMarkAll("present")} disabled={isLocked}
+          className="py-4 bg-green-500 hover:bg-green-600 disabled:opacity-50 text-white rounded-2xl font-semibold flex items-center justify-center gap-2 ripple shadow-lg">
+          <AnimatedIcon icon={CheckCircle} size={20} anim="pulse" /> All Present
         </motion.button>
-
-        <motion.button
-          whileHover={{ scale: 1.02 }}
-          whileTap={{ scale: 0.98 }}
-          onClick={() => handleMarkAll("absent")}
-          disabled={isLocked}
-          className="py-4 bg-red-500 hover:bg-red-600 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-2xl font-semibold flex items-center justify-center gap-2 ripple shadow-lg"
-        >
-          <AnimatedIcon icon={XCircle} size={20} anim="shake" />
-          All Absent
+        <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
+          onClick={() => handleMarkAll("absent")} disabled={isLocked}
+          className="py-4 bg-red-500 hover:bg-red-600 disabled:opacity-50 text-white rounded-2xl font-semibold flex items-center justify-center gap-2 ripple shadow-lg">
+          <AnimatedIcon icon={XCircle} size={20} anim="shake" /> All Absent
         </motion.button>
       </motion.div>
 
-      {/* Students List */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.2 }}
-        className="space-y-3"
-      >
-        <h2 className="text-lg font-semibold text-white">Students</h2>
-
-        {students.map((student, index) => (
-          <StudentAttendanceCard
-            key={student.id}
-            student={student}
-            status={attendance[student.id]}
-            onMarkAttendance={(status) => handleMarkStudent(student.id, status)}
-            isLocked={isLocked}
-            index={index}
+      {/* Search + Sort bar */}
+      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="space-y-2">
+        <div className="flex gap-2">
+          <input
+            type="search" value={search} onChange={e => setSearch(e.target.value)}
+            placeholder="Search student…"
+            className="flex-1 glass px-4 py-2.5 rounded-xl text-white placeholder-white/30 text-sm focus:outline-none focus:ring-2 focus:ring-purple-400/50"
           />
-        ))}
+          <motion.button whileTap={{ scale: 0.9 }} onClick={() => setShowSortSheet(true)}
+            className="glass px-3 py-2.5 rounded-xl flex items-center gap-2 text-white/80 text-sm">
+            <SlidersHorizontal size={16} />
+          </motion.button>
+        </div>
+        {/* Active sort chip */}
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-500/20 border border-purple-400/30 text-purple-300 text-xs font-medium">
+            <ArrowUpDown size={11} /> {activeSortLabel}
+          </span>
+          {search && (
+            <span className="text-white/40 text-xs">{filteredSorted.length} of {students.length} students</span>
+          )}
+        </div>
       </motion.div>
 
-      {/* Send Report Floating Button */}
+      {/* Students list */}
+      <div className="space-y-3">
+        <h2 className="text-lg font-semibold text-white">
+          Students
+          {filteredSorted.length !== students.length && (
+            <span className="text-white/40 text-sm font-normal ml-2">({filteredSorted.length})</span>
+          )}
+        </h2>
+        <AnimatePresence mode="popLayout">
+          {filteredSorted.map((student, index) => (
+            <StudentAttendanceCard
+              key={student.id}
+              student={student}
+              status={attendance[student.id]}
+              onMarkAttendance={(status) => handleMarkStudent(student.id, status)}
+              isLocked={isLocked}
+              index={index}
+              pct={getStudentAttendancePct(student.id, allAttendance)}
+            />
+          ))}
+        </AnimatePresence>
+        {filteredSorted.length === 0 && search && (
+          <div className="text-center py-8 text-white/50 text-sm">No students match "{search}"</div>
+        )}
+      </div>
+
+      {/* WhatsApp FAB */}
       <AnimatePresence>
         {shouldShowWhatsAppReminder && (
-          <motion.div
-            initial={{ scale: 0, opacity: 0, y: 20 }}
-            animate={{ scale: 1, opacity: 1, y: 0 }}
+          <motion.div initial={{ scale: 0, opacity: 0, y: 20 }} animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0, opacity: 0, y: 20 }}
-            className="fixed bottom-24 right-4 z-50 flex flex-col items-end gap-2"
-          >
+            className="fixed bottom-24 right-4 z-50 flex flex-col items-end gap-2">
             {isBreakTime && (
-              <motion.div
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                className="bg-orange-500/90 backdrop-blur-sm text-white text-xs font-medium px-3 py-1.5 rounded-full shadow-lg"
-              >
+              <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }}
+                className="bg-orange-500/90 backdrop-blur-sm text-white text-xs font-medium px-3 py-1.5 rounded-full shadow-lg">
                 ☕ Break time — Send report!
               </motion.div>
             )}
-            <SendReportMenu
-              onWhatsApp={() => handleWhatsApp(false)}
-              onWhatsAppBusiness={() => handleWhatsApp(true)}
-            />
+            <SendReportMenu onWhatsApp={() => handleWhatsApp(false)} onWhatsAppBusiness={() => handleWhatsApp(true)} />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Sort Bottom Sheet */}
+      <AnimatePresence>
+        {showSortSheet && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-end"
+            onClick={() => setShowSortSheet(false)}>
+            <motion.div
+              initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }}
+              transition={{ type: "spring", stiffness: 340, damping: 36 }}
+              className="w-full glass-strong rounded-t-3xl p-5 max-h-[80vh] overflow-y-auto pb-safe"
+              onClick={e => e.stopPropagation()}>
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-bold text-white">Sort Students</h3>
+                <button onClick={() => setShowSortSheet(false)} className="p-2 glass rounded-xl">
+                  <X size={18} className="text-white/70" />
+                </button>
+              </div>
+              {SORT_GROUPS.map(group => (
+                <div key={group} className="mb-4">
+                  <p className="text-white/40 text-xs uppercase tracking-wider mb-2 px-1">{group}</p>
+                  <div className="space-y-1">
+                    {SORT_OPTIONS.filter(o => o.group === group).map(option => (
+                      <motion.button key={option.key} whileTap={{ scale: 0.98 }}
+                        onClick={() => handleSort(option.key)}
+                        className={`w-full flex items-center justify-between px-4 py-3 rounded-xl text-left transition-all ${
+                          sortKey === option.key
+                            ? "bg-purple-500/25 border border-purple-400/40 text-white"
+                            : "glass text-white/70 hover:text-white"
+                        }`}>
+                        <span className="text-sm font-medium">{option.label}</span>
+                        {sortKey === option.key && (
+                          <motion.div layoutId="sort-check" className="w-5 h-5 rounded-full bg-purple-500 flex items-center justify-center">
+                            <CheckCircle size={12} className="text-white" />
+                          </motion.div>
+                        )}
+                      </motion.button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -431,85 +478,62 @@ export function Mark() {
   );
 }
 
+// ─── SendReportMenu ───────────────────────────────────────────────────────────
+
 function SendReportMenu({ onWhatsApp, onWhatsAppBusiness }: { onWhatsApp: () => void; onWhatsAppBusiness: () => void }) {
   const [open, setOpen] = useState(false);
-
   return (
     <div className="relative flex flex-col items-end gap-2">
       <AnimatePresence>
         {open && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.8, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.8, y: 10 }}
-            className="flex flex-col items-end gap-2"
-          >
-            <motion.button
-              whileTap={{ scale: 0.95 }}
-              onClick={() => { onWhatsApp(); setOpen(false); }}
-              className="flex items-center gap-2 bg-green-500 text-white px-4 py-2.5 rounded-2xl shadow-xl font-medium text-sm"
-            >
-              <AnimatedIcon icon={MessageCircle} size={16} anim="signal" />
-              WhatsApp
+          <motion.div initial={{ opacity: 0, scale: 0.8, y: 10 }} animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.8, y: 10 }} className="flex flex-col items-end gap-2">
+            <motion.button whileTap={{ scale: 0.95 }} onClick={() => { onWhatsApp(); setOpen(false); }}
+              className="flex items-center gap-2 bg-green-500 text-white px-4 py-2.5 rounded-2xl shadow-xl font-medium text-sm">
+              <AnimatedIcon icon={MessageCircle} size={16} anim="signal" /> WhatsApp
             </motion.button>
-            <motion.button
-              whileTap={{ scale: 0.95 }}
-              onClick={() => { onWhatsAppBusiness(); setOpen(false); }}
-              className="flex items-center gap-2 bg-green-700 text-white px-4 py-2.5 rounded-2xl shadow-xl font-medium text-sm"
-            >
-              <AnimatedIcon icon={MessageCircle} size={16} anim="signal" />
-              WA Business
+            <motion.button whileTap={{ scale: 0.95 }} onClick={() => { onWhatsAppBusiness(); setOpen(false); }}
+              className="flex items-center gap-2 bg-green-700 text-white px-4 py-2.5 rounded-2xl shadow-xl font-medium text-sm">
+              <AnimatedIcon icon={MessageCircle} size={16} anim="signal" /> WA Business
             </motion.button>
           </motion.div>
         )}
       </AnimatePresence>
-
-      <motion.button
-        whileHover={{ scale: 1.05 }}
-        whileTap={{ scale: 0.95 }}
-        onClick={() => setOpen(!open)}
-        className="w-14 h-14 bg-gradient-to-br from-green-500 to-green-600 text-white rounded-full shadow-2xl shadow-green-500/50 flex items-center justify-center relative"
-      >
-        <motion.div
-          animate={{ rotate: open ? 45 : 0 }}
-          transition={{ duration: 0.2 }}
-        >
+      <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={() => setOpen(!open)}
+        className="w-14 h-14 bg-gradient-to-br from-green-500 to-green-600 text-white rounded-full shadow-2xl shadow-green-500/50 flex items-center justify-center relative">
+        <motion.div animate={{ rotate: open ? 45 : 0 }} transition={{ duration: 0.2 }}>
           <AnimatedIcon icon={MessageCircle} size={24} anim={open ? "none" : "signal"} />
         </motion.div>
         {!open && (
-          <motion.div
-            animate={{ scale: [1, 1.4, 1], opacity: [0.5, 0, 0.5] }}
-            transition={{ duration: 2.5, repeat: Infinity }}
-            className="absolute inset-0 rounded-full bg-green-400/40"
-          />
+          <motion.div animate={{ scale: [1, 1.4, 1], opacity: [0.5, 0, 0.5] }} transition={{ duration: 2.5, repeat: Infinity }}
+            className="absolute inset-0 rounded-full bg-green-400/40" />
         )}
       </motion.button>
     </div>
   );
 }
 
+// ─── StudentAttendanceCard ────────────────────────────────────────────────────
+
 function StudentAttendanceCard({
-  student,
-  status,
-  onMarkAttendance,
-  isLocked,
-  index,
+  student, status, onMarkAttendance, isLocked, index, pct
 }: {
   student: any;
   status: AttendanceStatus;
   onMarkAttendance: (status: AttendanceStatus) => void;
   isLocked: boolean;
   index: number;
+  pct: number;
 }) {
-  const [dragX, setDragX]     = useState(0);
-  const [flash, setFlash]     = useState<"present" | "absent" | null>(null);
+  const [dragX, setDragX] = useState(0);
+  const [flash, setFlash] = useState<"present" | "absent" | null>(null);
 
   const statusButtons: { status: AttendanceStatus; label: string; color: string; icon: any }[] = [
-    { status: "present", label: "P", color: "bg-green-500", icon: CheckCircle },
-    { status: "absent",  label: "A", color: "bg-red-500",   icon: XCircle     },
-    { status: "onduty",  label: "OD", color: "bg-blue-500", icon: Briefcase   },
-    { status: "leave",   label: "L", color: "bg-yellow-500", icon: Coffee     },
-    { status: "other",   label: "O", color: "bg-gray-500",  icon: MoreHorizontal },
+    { status: "present", label: "P",  color: "bg-green-500",  icon: CheckCircle    },
+    { status: "absent",  label: "A",  color: "bg-red-500",    icon: XCircle        },
+    { status: "onduty",  label: "OD", color: "bg-blue-500",   icon: Briefcase      },
+    { status: "leave",   label: "L",  color: "bg-yellow-500", icon: Coffee         },
+    { status: "other",   label: "O",  color: "bg-gray-500",   icon: MoreHorizontal },
   ];
 
   const mark = useCallback((s: AttendanceStatus) => {
@@ -521,30 +545,20 @@ function StudentAttendanceCard({
   }, [isLocked, onMarkAttendance]);
 
   const handleDragEnd = useCallback((_: unknown, info: any) => {
-    const vel = info.velocity.x;
-    const off = info.offset.x;
-    if ((off > 80 || vel > 500) && !isLocked) {
-      mark("present");
-    } else if ((off < -80 || vel < -500) && !isLocked) {
-      mark("absent");
-    }
+    const vel = info.velocity.x, off = info.offset.x;
+    if ((off > 80 || vel > 500) && !isLocked) mark("present");
+    else if ((off < -80 || vel < -500) && !isLocked) mark("absent");
     setDragX(0);
   }, [isLocked, mark]);
 
-  const swipeColor = dragX > 30
-    ? "rgba(34,197,94,0.25)"
-    : dragX < -30
-    ? "rgba(239,68,68,0.25)"
-    : "transparent";
+  const swipeColor = dragX > 30 ? "rgba(34,197,94,0.25)" : dragX < -30 ? "rgba(239,68,68,0.25)" : "transparent";
+
+  const pctColor = pct >= 90 ? "text-green-400" : pct >= 75 ? "text-yellow-400" : "text-red-400";
 
   return (
-    <motion.div
-      initial={{ opacity: 0, x: -20 }}
-      animate={{ opacity: 1, x: 0 }}
-      transition={{ delay: index * 0.045, ease: [0.25, 0.46, 0.45, 0.94] }}
-      className="relative"
-    >
-      {/* Swipe hint labels */}
+    <motion.div layout initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0, scale: 0.95 }} transition={{ delay: Math.min(index * 0.03, 0.3), ease: [0.25, 0.46, 0.45, 0.94] }}
+      className="relative">
       <div className="absolute inset-y-0 left-3 flex items-center pointer-events-none z-0">
         <motion.span animate={{ opacity: dragX > 40 ? 1 : 0 }} className="text-green-400 text-xs font-bold">✓ Present</motion.span>
       </div>
@@ -552,60 +566,36 @@ function StudentAttendanceCard({
         <motion.span animate={{ opacity: dragX < -40 ? 1 : 0 }} className="text-red-400 text-xs font-bold">✗ Absent</motion.span>
       </div>
 
-      <motion.div
-        drag={isLocked ? false : "x"}
-        dragConstraints={{ left: -120, right: 120 }}
-        dragElastic={0.2}
-        onDrag={(_, info) => setDragX(info.offset.x)}
-        onDragEnd={handleDragEnd}
-        animate={{ x: 0 }}
-        whileTap={!isLocked ? { scale: 0.99 } : {}}
+      <motion.div drag={isLocked ? false : "x"} dragConstraints={{ left: -120, right: 120 }} dragElastic={0.2}
+        onDrag={(_, info) => setDragX(info.offset.x)} onDragEnd={handleDragEnd}
+        animate={{ x: 0 }} whileTap={!isLocked ? { scale: 0.99 } : {}}
         className="glass-strong rounded-2xl p-4 relative overflow-hidden cursor-grab active:cursor-grabbing z-10"
         style={{
-          background: flash === "present"
-            ? "rgba(34,197,94,0.15)"
-            : flash === "absent"
-            ? "rgba(239,68,68,0.15)"
-            : undefined,
+          background: flash === "present" ? "rgba(34,197,94,0.15)" : flash === "absent" ? "rgba(239,68,68,0.15)" : undefined,
           transition: flash ? "background 0.3s" : undefined,
-        }}
-      >
-        {/* Swipe color overlay */}
-        <motion.div
-          className="absolute inset-0 pointer-events-none rounded-2xl"
-          animate={{ background: swipeColor }}
-          transition={{ duration: 0.1 }}
-        />
+        }}>
+        <motion.div className="absolute inset-0 pointer-events-none rounded-2xl" animate={{ background: swipeColor }} transition={{ duration: 0.1 }} />
 
         <div className="flex items-center gap-3 mb-3 relative z-10">
-          <motion.div
-            className="w-12 h-12 bg-gradient-to-br from-purple-500 to-pink-500 rounded-full flex items-center justify-center text-white font-bold"
-            whileHover={{ scale: 1.08, rotate: 3 }}
-          >
+          <motion.div className="w-12 h-12 bg-gradient-to-br from-purple-500 to-pink-500 rounded-full flex items-center justify-center text-white font-bold"
+            whileHover={{ scale: 1.08, rotate: 3 }}>
             {student.name?.charAt(0) || "?"}
           </motion.div>
           <div className="flex-1">
             <h3 className="text-white font-semibold">{student.name}</h3>
             <p className="text-white/60 text-sm">Roll No: {student.rollNo}</p>
           </div>
-          {/* Swipe hint icon */}
-          {!isLocked && (
-            <span className="text-white/20 text-xs">⟵ swipe ⟶</span>
-          )}
+          <div className="flex flex-col items-end gap-1">
+            <span className={`text-xs font-bold ${pctColor}`}>{pct}%</span>
+            {!isLocked && <span className="text-white/20 text-xs">⟵ swipe ⟶</span>}
+          </div>
         </div>
 
         <div className="grid grid-cols-5 gap-2 relative z-10">
           {statusButtons.map(({ status: btnStatus, label, color, icon: Icon }) => (
-            <motion.button
-              key={btnStatus}
-              whileHover={{ scale: isLocked ? 1 : 1.06 }}
-              whileTap={{ scale: isLocked ? 1 : 0.9 }}
-              onClick={() => mark(btnStatus)}
-              disabled={isLocked}
-              className={`py-3 rounded-xl font-bold text-white transition-all ${
-                status === btnStatus ? color : "bg-white/10"
-              } ${isLocked ? "opacity-50 cursor-not-allowed" : ""}`}
-            >
+            <motion.button key={btnStatus} whileHover={{ scale: isLocked ? 1 : 1.06 }} whileTap={{ scale: isLocked ? 1 : 0.9 }}
+              onClick={() => mark(btnStatus)} disabled={isLocked}
+              className={`py-3 rounded-xl font-bold text-white transition-all ${status === btnStatus ? color : "bg-white/10"} ${isLocked ? "opacity-50 cursor-not-allowed" : ""}`}>
               <div className="flex flex-col items-center gap-1">
                 <AnimatedIcon icon={Icon} size={16} anim={status === btnStatus ? "pulse" : "breathe"} active={status === btnStatus} />
                 <span className="text-xs">{label}</span>
