@@ -1099,6 +1099,14 @@ function EditProfileModal({ onClose }: { onClose: () => void }) {
         const compressed = canvas.toDataURL("image/jpeg", 0.6);
         setProfilePhoto(compressed);
 
+        // Immediately persist only the photo — merge into current user object
+        try {
+          const current = getUser();
+          localStorage.setItem("user", JSON.stringify({ ...current, profilePhoto: compressed }));
+        } catch {
+          // Storage full — skip immediate save; the full save on submit will handle it
+        }
+
         const kb = Math.round(compressed.length / 1024);
         toast.success(`Photo compressed to ~${kb}KB ✅`);
       };
@@ -1121,8 +1129,11 @@ function EditProfileModal({ onClose }: { onClose: () => void }) {
     e.preventDefault();
     if (!validate()) { haptics.error(); sounds.playError(); return; }
 
-    const updatedUser = { ...user, name: formData.name, email: formData.email, phone: formData.phone, profilePhoto };
-    const updatedSetup = { ...setup, ...formData };
+    // Always read fresh from localStorage at submit time to prevent stale-capture overwrite
+    const freshUser  = getUser();
+    const freshSetup = getSetup();
+    const updatedUser = { ...freshUser, name: formData.name, email: formData.email, phone: formData.phone, profilePhoto };
+    const updatedSetup = { ...freshSetup, ...formData };
 
     try {
       localStorage.setItem("user", JSON.stringify(updatedUser));
@@ -1135,7 +1146,7 @@ function EditProfileModal({ onClose }: { onClose: () => void }) {
       // Storage full — save without photo to protect other data
       toast.error("Storage full! Saving without photo. Try a smaller image.");
       haptics.error();
-      const userWithoutPhoto = { ...updatedUser, profilePhoto: "" };
+      const userWithoutPhoto = { ...freshUser, name: formData.name, email: formData.email, phone: formData.phone, profilePhoto: "" };
       try {
         localStorage.setItem("user", JSON.stringify(userWithoutPhoto));
         localStorage.setItem("setupData", JSON.stringify(updatedSetup));
@@ -1253,23 +1264,39 @@ function pwStrength(pw: string): { label: string; color: string; pct: number } {
   return { label: "Strong", color: "bg-green-400", pct: 100 };
 }
 
+const PW_MAX = 16;
+
 interface PwFieldProps {
   label: string; value: string; onChange: (v: string) => void;
   show: boolean; onToggleShow: () => void; placeholder?: string; required?: boolean;
+  showCounter?: boolean;
 }
 
-function PwField({ label, value, onChange, show, onToggleShow, placeholder = "••••••••" }: PwFieldProps) {
+function PwField({ label, value, onChange, show, onToggleShow, placeholder = "••••••••", showCounter = true }: PwFieldProps) {
+  const atLimit = value.length >= PW_MAX;
   return (
     <div>
-      <label className="block text-white/70 mb-1.5 text-xs uppercase tracking-wide">{label}</label>
+      <div className="flex items-center justify-between mb-1.5">
+        <label className="text-white/70 text-xs uppercase tracking-wide">{label}</label>
+        {showCounter && value.length > 0 && (
+          <span className={`text-xs font-mono tabular-nums ${atLimit ? "text-red-400" : "text-white/35"}`}>
+            {value.length} / {PW_MAX}
+          </span>
+        )}
+      </div>
       <div className="relative">
-        <input type={show ? "text" : "password"} value={value} onChange={(e) => onChange(e.target.value)} required
+        <input type={show ? "text" : "password"} value={value}
+          onChange={(e) => onChange(e.target.value.slice(0, PW_MAX))} required
+          maxLength={PW_MAX}
           className="w-full px-4 py-3 pr-11 rounded-xl glass text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-purple-400/60"
           placeholder={placeholder} />
         <button type="button" onClick={onToggleShow} className="absolute right-3 top-1/2 -translate-y-1/2 text-white/50 hover:text-white">
           <AnimatedIcon icon={show ? EyeOff : Eye} size={18} anim="breathe" />
         </button>
       </div>
+      {atLimit && (
+        <p className="text-white/40 text-xs mt-1">Maximum password length is 16 characters.</p>
+      )}
     </div>
   );
 }
