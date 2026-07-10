@@ -403,9 +403,10 @@ export function Login() {
                         <label className="block text-white/90 mb-2">Password</label>
                         <div className="relative">
                           <input type={showPassword ? "text" : "password"} required value={password}
-                            onChange={e => handlePasswordChange(e.target.value)}
+                            onChange={e => handlePasswordChange(e.target.value.slice(0, 16))}
                             onFocus={() => setFocusedField("password")}
                             onBlur={() => { setFocusedField(null); setIsTypingPassword(false); }}
+                            maxLength={16}
                             className="w-full px-4 py-3 rounded-xl glass text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-white/50"
                             placeholder="Enter your password" />
                           <motion.button type="button" onClick={() => setShowPassword(!showPassword)}
@@ -600,7 +601,7 @@ export function Login() {
                       maxLength={16}
                       onFocus={() => setFocusedField("name")} onBlur={() => setFocusedField(null)}
                       className="w-full px-4 py-3 rounded-xl glass text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-white/50"
-                      placeholder="Enter your full name (max 16 chars)" />
+                      placeholder="Enter your full name" />
                   </motion.div>
 
                   <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.15 }}>
@@ -613,12 +614,21 @@ export function Login() {
                   </motion.div>
 
                   <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.2 }}>
-                    <label className="block text-white/90 mb-2">Password</label>
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="text-white/90">Password</label>
+                      {signupData.password.length > 0 && (
+                        <span className={`text-xs font-mono tabular-nums ${signupData.password.length >= 16 ? "text-red-400" : "text-white/50"}`}>
+                          {signupData.password.length} / 16
+                        </span>
+                      )}
+                    </div>
                     <div className="relative">
                       <input type={showSignupPassword ? "text" : "password"} required value={signupData.password}
+                        maxLength={16}
                         onChange={e => {
-                          setSignupData({ ...signupData, password: e.target.value });
-                          if (e.target.value.length > 0) {
+                          const v = e.target.value.slice(0, 16);
+                          setSignupData({ ...signupData, password: v });
+                          if (v.length > 0) {
                             setIsTypingPassword(true);
                             if (passwordTypingTimer.current) clearTimeout(passwordTypingTimer.current);
                             passwordTypingTimer.current = setTimeout(() => setIsTypingPassword(false), 1500);
@@ -626,13 +636,16 @@ export function Login() {
                         }}
                         onFocus={() => setFocusedField("signupPassword")}
                         onBlur={() => { setFocusedField(null); setIsTypingPassword(false); }}
-                        className="w-full px-4 py-3 rounded-xl glass text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-white/50"
+                        className="w-full px-4 py-3 pr-11 rounded-xl glass text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-white/50"
                         placeholder="Create a strong password" />
                       <button type="button" onClick={() => setShowSignupPassword(!showSignupPassword)}
                         className="absolute right-3 top-1/2 -translate-y-1/2 text-white/70 hover:text-white">
                         <AnimatedIcon icon={showSignupPassword ? EyeOff : Eye} size={20} anim="breathe" />
                       </button>
                     </div>
+                    {signupData.password.length >= 16 && (
+                      <p className="text-white/40 text-xs mt-1">Maximum password length is 16 characters.</p>
+                    )}
                     {signupData.password && (
                       <div className="mt-3 space-y-2">
                         <div className="flex items-center justify-between text-sm">
@@ -647,12 +660,21 @@ export function Login() {
                   </motion.div>
 
                   <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.25 }}>
-                    <label className="block text-white/90 mb-2">Confirm Password</label>
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="text-white/90">Confirm Password</label>
+                      {signupData.confirmPassword.length > 0 && (
+                        <span className={`text-xs font-mono tabular-nums ${signupData.confirmPassword.length >= 16 ? "text-red-400" : "text-white/50"}`}>
+                          {signupData.confirmPassword.length} / 16
+                        </span>
+                      )}
+                    </div>
                     <div className="relative">
                       <input type={showSignupConfirmPassword ? "text" : "password"} required value={signupData.confirmPassword}
+                        maxLength={16}
                         onChange={e => {
-                          setSignupData({ ...signupData, confirmPassword: e.target.value });
-                          if (e.target.value.length > 0) {
+                          const v = e.target.value.slice(0, 16);
+                          setSignupData({ ...signupData, confirmPassword: v });
+                          if (v.length > 0) {
                             setIsTypingPassword(true);
                             if (passwordTypingTimer.current) clearTimeout(passwordTypingTimer.current);
                             passwordTypingTimer.current = setTimeout(() => setIsTypingPassword(false), 1500);
@@ -660,7 +682,7 @@ export function Login() {
                         }}
                         onFocus={() => setFocusedField("confirmPassword")}
                         onBlur={() => { setFocusedField(null); setIsTypingPassword(false); }}
-                        className="w-full px-4 py-3 rounded-xl glass text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-white/50"
+                        className="w-full px-4 py-3 pr-11 rounded-xl glass text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-white/50"
                         placeholder="Confirm your password" />
                       <button type="button" onClick={() => setShowSignupConfirmPassword(!showSignupConfirmPassword)}
                         className="absolute right-3 top-1/2 -translate-y-1/2 text-white/70 hover:text-white">
