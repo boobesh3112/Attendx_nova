@@ -1,5 +1,6 @@
 // Advanced Timetable Engine
 import { format, isToday, parse } from "date-fns";
+import { toMinutes, classifyGap } from "./timeFormat";
 
 export interface Period {
   id: string;
@@ -90,17 +91,10 @@ export class TimetableEngine {
     const schedule = this.getTodaySchedule();
     if (schedule.length === 0) return null;
 
-    const now = new Date();
-    const currentTime = now.getHours() * 60 + now.getMinutes();
+    const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
 
     for (const period of schedule) {
-      const [startHour, startMin] = period.startTime.split(":").map(Number);
-      const [endHour, endMin] = period.endTime.split(":").map(Number);
-
-      const startMinutes = startHour * 60 + startMin;
-      const endMinutes = endHour * 60 + endMin;
-
-      if (currentTime >= startMinutes && currentTime < endMinutes) {
+      if (nowMin >= toMinutes(period.startTime) && nowMin < toMinutes(period.endTime)) {
         return period;
       }
     }
@@ -112,16 +106,10 @@ export class TimetableEngine {
     const schedule = this.getTodaySchedule();
     if (schedule.length === 0) return null;
 
-    const now = new Date();
-    const currentTime = now.getHours() * 60 + now.getMinutes();
+    const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
 
-    for (const period of schedule) {
-      const [startHour, startMin] = period.startTime.split(":").map(Number);
-      const startMinutes = startHour * 60 + startMin;
-
-      if (currentTime < startMinutes) {
-        return period;
-      }
+    for (const period of [...schedule].sort((a, b) => toMinutes(a.startTime) - toMinutes(b.startTime))) {
+      if (nowMin < toMinutes(period.startTime)) return period;
     }
 
     return null;
@@ -176,27 +164,40 @@ export class TimetableEngine {
   }
 
   getClassStatus(): "in-class" | "break" | "lunch" | "ended" | "not-started" {
-    const current = this.getCurrentPeriod();
+    const schedule = this.getTodaySchedule();
+    if (schedule.length === 0) return "ended";
 
-    if (!current) {
-      const schedule = this.getTodaySchedule();
-      if (schedule.length === 0) return "ended";
+    const now    = new Date();
+    const nowMin = now.getHours() * 60 + now.getMinutes();
 
-      const now = new Date();
-      const currentTime = now.getHours() * 60 + now.getMinutes();
-      const [firstHour, firstMin] = schedule[0].startTime.split(":").map(Number);
-      const firstStart = firstHour * 60 + firstMin;
+    // Before first period
+    const firstStart = toMinutes(schedule[0].startTime);
+    if (nowMin < firstStart) return "not-started";
 
-      if (currentTime < firstStart) return "not-started";
-      return "ended";
+    // After last period
+    const lastEnd = toMinutes(schedule[schedule.length - 1].endTime);
+    if (nowMin >= lastEnd) return "ended";
+
+    // Inside a period?
+    for (const p of schedule) {
+      const s = toMinutes(p.startTime);
+      const e = toMinutes(p.endTime);
+      if (nowMin >= s && nowMin < e) return "in-class";
     }
 
-    if (current.isBreak) {
-      if (current.periodNumber === "Lunch") return "lunch";
-      return "break";
+    // In a gap — classify it
+    const sorted = [...schedule].sort((a, b) => toMinutes(a.startTime) - toMinutes(b.startTime));
+    for (let i = 0; i < sorted.length - 1; i++) {
+      const gapStart = toMinutes(sorted[i].endTime);
+      const gapEnd   = toMinutes(sorted[i + 1].startTime);
+      if (nowMin >= gapStart && nowMin < gapEnd) {
+        const gap  = gapEnd - gapStart;
+        const kind = classifyGap(gap);
+        return kind === "lunch" ? "lunch" : "break";
+      }
     }
 
-    return "in-class";
+    return "ended";
   }
 
   getRemainingClassesToday(): number {
