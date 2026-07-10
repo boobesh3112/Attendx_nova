@@ -198,26 +198,41 @@ export function ForgotPasswordModal({ isOpen, onClose, onSuccess }: ForgotPasswo
               <span>Identity verified! Set a new password.</span>
             </div>
 
-            {["New Password", "Confirm Password"].map((lbl, i) => (
-              <div key={lbl}>
-                <label className="block text-white/60 text-xs font-semibold uppercase tracking-widest mb-1.5">{lbl}</label>
-                <div className="relative">
-                  <input
-                    type={showPwd ? "text" : "password"}
-                    value={i === 0 ? newPwd : confirmPwd}
-                    onChange={e => { (i === 0 ? setNewPwd : setConfirmPwd)(e.target.value); setError(""); }}
-                    placeholder={i === 0 ? "Min. 6 characters" : "Repeat password"}
-                    className="w-full px-4 py-3 rounded-xl glass text-white text-sm placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-purple-400/50 pr-12"
-                  />
-                  {i === 0 && (
-                    <button type="button" onClick={() => setShowPwd(!showPwd)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white/70">
-                      {showPwd ? <EyeOff size={16} /> : <Eye size={16} />}
-                    </button>
+            {["New Password", "Confirm Password"].map((lbl, i) => {
+              const val = i === 0 ? newPwd : confirmPwd;
+              const setter = i === 0 ? setNewPwd : setConfirmPwd;
+              return (
+                <div key={lbl}>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-white/60 text-xs font-semibold uppercase tracking-widest">{lbl}</label>
+                    {val.length > 0 && (
+                      <span className={`text-xs font-mono tabular-nums ${val.length >= 16 ? "text-red-400" : "text-white/35"}`}>
+                        {val.length} / 16
+                      </span>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <input
+                      type={showPwd ? "text" : "password"}
+                      value={val}
+                      maxLength={16}
+                      onChange={e => { setter(e.target.value.slice(0, 16)); setError(""); }}
+                      placeholder={i === 0 ? "Min. 6 characters" : "Repeat password"}
+                      className="w-full px-4 py-3 rounded-xl glass text-white text-sm placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-purple-400/50 pr-12"
+                    />
+                    {i === 0 && (
+                      <button type="button" onClick={() => setShowPwd(!showPwd)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white/70">
+                        {showPwd ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
+                    )}
+                  </div>
+                  {val.length >= 16 && (
+                    <p className="text-white/40 text-xs mt-1">Maximum password length is 16 characters.</p>
                   )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
 
             {error && (
               <p className="text-red-400 text-xs flex items-center gap-1.5">
