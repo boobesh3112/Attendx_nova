@@ -25,10 +25,10 @@ export interface NavConfig {
 }
 
 export function getNavConfig(width: number): NavConfig {
-  if (width < 360) return { iconSize: 18, labelClass: "text-[9px]",  itemClass: "py-1.5 px-0.5 gap-0"   };
-  if (width < 390) return { iconSize: 20, labelClass: "text-[10px]", itemClass: "py-2 px-1 gap-0.5"     };
-  if (width < 430) return { iconSize: 22, labelClass: "text-[11px]", itemClass: "py-2 px-1.5 gap-1"     };
-  return             { iconSize: 24, labelClass: "text-xs",    itemClass: "py-2.5 px-2 gap-1"  };
+  if (width < 360) return { iconSize: 18, labelClass: "text-[9px]",  itemClass: "py-3 px-0.5 gap-0.5" };
+  if (width < 390) return { iconSize: 20, labelClass: "text-[10px]", itemClass: "py-3 px-1 gap-0.5"   };
+  if (width < 430) return { iconSize: 22, labelClass: "text-[11px]", itemClass: "py-3.5 px-1.5 gap-1" };
+  return             { iconSize: 24, labelClass: "text-xs",    itemClass: "py-4 px-2 gap-1"   };
 }
 
 // ─── Sheet config ─────────────────────────────────────────────────────────────
