@@ -108,7 +108,7 @@ export function MainLayout() {
   return (
     <div className="min-h-screen gradient-bg flex flex-col">
       {/* Main content — per-page Suspense + animation handled in routes.tsx PageShell */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto pb-20">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto pb-28">
         <Outlet />
       </div>
 
@@ -138,7 +138,7 @@ export function MainLayout() {
         onMouseLeave={handleMouseLeave}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
-        className="fixed bottom-0 left-0 right-0 glass-strong border-t border-white/10 z-50 overflow-hidden transition-all duration-300"
+        className="fixed bottom-0 left-0 right-0 glass-strong border-t border-white/10 z-50 transition-all duration-300"
         style={{ willChange: "transform" }}
       >
         <div className="flex items-stretch relative" style={{ maxWidth: "100%" }}>
@@ -246,19 +246,19 @@ export function MainLayout() {
                   {item.label}
                 </motion.span>
 
-                {/* Tooltip on hover */}
+                {/* Tooltip on hover — rendered outside overflow constraint */}
                 <AnimatePresence>
                   {hoveredIndex === index && !active && (
                     <motion.div
-                      initial={{ opacity: 0, y: 10 }}
+                      initial={{ opacity: 0, y: 6 }}
                       animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: 5 }}
-                      transition={{ duration: 0.2 }}
-                      className="absolute -top-12 left-1/2 -translate-x-1/2 px-3 py-1.5 bg-black/80 text-white text-xs rounded-lg whitespace-nowrap pointer-events-none"
-                      style={{ willChange: "transform, opacity" }}
+                      exit={{ opacity: 0, y: 4 }}
+                      transition={{ duration: 0.18, ease: "easeOut" }}
+                      className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 px-3 py-1.5 bg-black/85 backdrop-blur-sm text-white text-xs rounded-lg whitespace-nowrap pointer-events-none shadow-lg"
+                      style={{ willChange: "transform, opacity", zIndex: 60 }}
                     >
                       {item.label}
-                      <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-black/80 rotate-45" />
+                      <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-black/85 rotate-45" />
                     </motion.div>
                   )}
                 </AnimatePresence>
