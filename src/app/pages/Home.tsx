@@ -36,6 +36,7 @@ import { AmbientStatusRing } from "../components/AmbientStatusRing";
 import { GyroscopeBackground } from "../components/GyroscopeBackground";
 import { StreakTracker } from "../components/StreakTracker";
 import { timetableEngine } from "../utils/timetable";
+import { to12h } from "../utils/timeFormat";
 import { storage } from "../utils/storage";
 import { sounds } from "../utils/sounds";
 import { haptics } from "../utils/haptics";
@@ -328,7 +329,7 @@ export function Home() {
                 <p className="text-white font-medium truncate">{period.subjectName}</p>
                 <p className="text-white/50 text-xs">{period.facultyName} {period.facultyGender}</p>
               </div>
-              <p className="text-white/50 text-xs">{period.startTime}</p>
+              <p className="text-white/50 text-xs">{to12h(period.startTime)}</p>
             </div>
           ))}
           {timetableEngine.getTodaySchedule().length === 0 && (
