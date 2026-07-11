@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { motion } from "motion/react";
-import { BarChart3, Download, Share2, Calendar as CalendarIcon, TrendingUp, TrendingDown, X } from "lucide-react";
+import { BarChart3, Download, Share2, Calendar as CalendarIcon, TrendingUp, TrendingDown, X, Sun, CloudRain, Trophy } from "lucide-react";
 import { AnimatedIcon } from "../components/AnimatedIcon";
 import { DonutChart } from "../components/DonutChart";
 import { facultyStorage } from "../utils/facultyStorage";
@@ -8,6 +8,8 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { storage } from "../utils/storage";
 import { sounds } from "../utils/sounds";
 import { haptics } from "../utils/haptics";
+import { getTopStudents } from "../utils/badge";
+import { BadgeLeaderboardSection } from "../components/AttendanceBadge";
 import { toast } from "sonner";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -178,6 +180,34 @@ export function Analytics() {
   const lowAttendance = useMemo(
     () => studentStats.filter((s: any) => s.percentage < 75 && s.total > 0),
     [studentStats]
+  );
+
+  // Best & Worst attendance day of week
+  const bestWorstDay = useMemo(() => {
+    const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    const dayTotals: Record<number, { sum: number; count: number }> = {};
+    Object.entries(attendanceData).forEach(([dateStr, dayData]: [string, any]) => {
+      if (!dayData?.records?.length || students.length === 0) return;
+      const [y, m, d] = dateStr.split("-").map(Number);
+      const weekday = new Date(y, m - 1, d).getDay();
+      const present = dayData.records.filter((r: any) => r.status === "present" || r.status === "onduty").length;
+      const pct = Math.round((present / students.length) * 100);
+      if (!dayTotals[weekday]) dayTotals[weekday] = { sum: 0, count: 0 };
+      dayTotals[weekday].sum += pct;
+      dayTotals[weekday].count++;
+    });
+    const avgs = Object.entries(dayTotals)
+      .filter(([, v]) => v.count > 0)
+      .map(([day, v]) => ({ day: Number(day), name: DAY_NAMES[Number(day)], avg: Math.round(v.sum / v.count), count: v.count }));
+    if (avgs.length < 2) return null;
+    const sorted = [...avgs].sort((a, b) => b.avg - a.avg);
+    return { best: sorted[0], worst: sorted[sorted.length - 1] };
+  }, [attendanceData, students]);
+
+  // Badge champions leaderboard
+  const badgeLeaderboard = useMemo(
+    () => getTopStudents(students, attendanceData).slice(0, 10),
+    [students, attendanceData]
   );
 
   const generatePDF = () => {
@@ -613,6 +643,60 @@ export function Analytics() {
           </div>
         </motion.div>
       )}
+
+      {/* Best & Worst Attendance Day */}
+      {bestWorstDay && (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.55 }}
+          className="glass-strong rounded-2xl p-6"
+        >
+          <div className="flex items-center gap-2 mb-4">
+            <BarChart3 size={18} className="text-purple-400" />
+            <h3 className="text-lg font-semibold text-white">Best &amp; Worst Day</h3>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            {/* Best */}
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ delay: 0.6 }}
+              className="rounded-2xl p-4 relative overflow-hidden"
+              style={{ background: "linear-gradient(135deg, rgba(74,222,128,0.15), rgba(74,222,128,0.05))", border: "1px solid rgba(74,222,128,0.3)" }}
+            >
+              <div className="flex items-center gap-2 mb-2">
+                <Sun size={16} className="text-green-400" />
+                <p className="text-green-400 text-xs font-semibold uppercase tracking-wide">Best Day</p>
+              </div>
+              <p className="text-white text-xl font-bold">{bestWorstDay.best.name}</p>
+              <p className="text-green-400 text-2xl font-black mt-1">{bestWorstDay.best.avg}%</p>
+              <p className="text-white/40 text-xs mt-1">{bestWorstDay.best.count} session{bestWorstDay.best.count !== 1 ? "s" : ""} avg</p>
+              <TrendingUp size={32} className="absolute bottom-3 right-3 text-green-400/20" />
+            </motion.div>
+            {/* Worst */}
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ delay: 0.65 }}
+              className="rounded-2xl p-4 relative overflow-hidden"
+              style={{ background: "linear-gradient(135deg, rgba(248,113,113,0.15), rgba(248,113,113,0.05))", border: "1px solid rgba(248,113,113,0.3)" }}
+            >
+              <div className="flex items-center gap-2 mb-2">
+                <CloudRain size={16} className="text-red-400" />
+                <p className="text-red-400 text-xs font-semibold uppercase tracking-wide">Worst Day</p>
+              </div>
+              <p className="text-white text-xl font-bold">{bestWorstDay.worst.name}</p>
+              <p className="text-red-400 text-2xl font-black mt-1">{bestWorstDay.worst.avg}%</p>
+              <p className="text-white/40 text-xs mt-1">{bestWorstDay.worst.count} session{bestWorstDay.worst.count !== 1 ? "s" : ""} avg</p>
+              <TrendingDown size={32} className="absolute bottom-3 right-3 text-red-400/20" />
+            </motion.div>
+          </div>
+        </motion.div>
+      )}
+
+      {/* Attendance Champions Leaderboard */}
+      <BadgeLeaderboardSection entries={badgeLeaderboard} />
 
       {/* Manual Copy Modal - Fallback when Share and Clipboard APIs fail */}
       {showManualCopy && (
