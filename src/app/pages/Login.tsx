@@ -17,6 +17,7 @@ import { PatternLock, patternAuth } from "../components/PatternLock";
 import { ForgotPasswordModal } from "../components/ForgotPasswordModal";
 import type { AssistantState } from "../utils/aiCompanion";
 import { activityLog } from "../utils/activityLog";
+import { loginHistory } from "../utils/loginHistory";
 
 type LoginMethod = "password" | "pin" | "pattern" | "fingerprint" | "face";
 type Mode = "signin" | "signup";
@@ -43,6 +44,7 @@ export function Login() {
   const passwordTypingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const handleLoginSuccess = useCallback((method: LoginMethod = "password") => {
+    loginHistory.record(method);
     activityLog.add("login", `Logged in via ${method}`);
     localStorage.setItem("session", "active");
     navigate("/app", { replace: true });
