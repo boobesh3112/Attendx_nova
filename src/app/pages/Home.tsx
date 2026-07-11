@@ -43,6 +43,9 @@ import { haptics } from "../utils/haptics";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { Link } from "react-router";
+import { HolidayBanner } from "../components/HolidayBanner";
+import { holidayManager } from "../utils/holidays";
+import { useActivityLog, getActivityIcon, getActivityColor, getActivityLabel, getRelativeTime } from "../utils/activityLog";
 
 // Safe localStorage helpers
 const safeGetItem = (key: string, fallback = "{}") => {
@@ -177,11 +180,8 @@ export function Home() {
     { name: "m-w4", month: "Week 4", avg: 92 },
   ];
 
-  const recentActivity = [
-    { action: "Marked attendance for Period 3", time: "2 hours ago" },
-    { action: "Added new student: Alex Kumar", time: "5 hours ago" },
-    { action: "Generated monthly report", time: "1 day ago" },
-  ];
+  const recentActivity = useActivityLog(8);
+  const todayHoliday = holidayManager.getTodayHoliday();
 
   // Calculate notification count — must match the actual IDs in NotificationCenterModal
   const notificationCount = useMemo(() => {
@@ -300,6 +300,9 @@ export function Home() {
 
       {/* Current Class Card */}
       <CurrentClassCard />
+
+      {/* Holiday Banner */}
+      {todayHoliday && <HolidayBanner holiday={todayHoliday} />}
 
       {/* Today's Schedule */}
       <motion.div
@@ -648,23 +651,35 @@ export function Home() {
         className="glass-strong rounded-2xl p-6"
       >
         <h3 className="text-lg font-semibold text-white mb-4">Recent Activity</h3>
-        <div className="space-y-3">
-          {recentActivity.map((activity, index) => (
-            <motion.div
-              key={index}
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.1 * index }}
-              className="flex items-center gap-3 p-3 bg-white/5 rounded-xl"
-            >
-              <div className="w-2 h-2 bg-blue-400 rounded-full flex-shrink-0" />
-              <div className="flex-1">
-                <p className="text-white text-sm">{activity.action}</p>
-                <p className="text-white/40 text-xs">{activity.time}</p>
-              </div>
-            </motion.div>
-          ))}
-        </div>
+        {recentActivity.length === 0 ? (
+          <p className="text-white/30 text-sm text-center py-4">No activity recorded yet.</p>
+        ) : (
+          <div className="space-y-3">
+            {recentActivity.map((activity, index) => (
+              <motion.div
+                key={activity.id}
+                initial={{ opacity: 0, x: -20 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.05 * index }}
+                className="flex items-center gap-3 p-3 bg-white/5 rounded-xl"
+              >
+                <div
+                  className="w-8 h-8 rounded-lg flex items-center justify-center text-sm flex-shrink-0"
+                  style={{ background: `${getActivityColor(activity.type)}20` }}
+                >
+                  {getActivityIcon(activity.type)}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-white text-sm font-medium">{getActivityLabel(activity.type)}</p>
+                  {activity.detail && (
+                    <p className="text-white/50 text-xs truncate">{activity.detail}</p>
+                  )}
+                </div>
+                <p className="text-white/30 text-xs flex-shrink-0">{getRelativeTime(activity.timestamp)}</p>
+              </motion.div>
+            ))}
+          </div>
+        )}
       </motion.div>
 
       {/* ── Modals ── */}
