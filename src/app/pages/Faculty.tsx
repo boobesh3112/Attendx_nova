@@ -19,6 +19,8 @@ import {
   type FacultyInput,
 } from "../utils/facultyStorage";
 import { format } from "date-fns";
+import { favorites, useFavorites } from "../utils/favorites";
+import { activityLog } from "../utils/activityLog";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -103,6 +105,8 @@ function FacultyCard({
   onDelete,
   onView,
   onToggle,
+  onStar,
+  isStarred,
   index,
 }: {
   faculty: Faculty;
@@ -110,6 +114,8 @@ function FacultyCard({
   onDelete: () => void;
   onView: () => void;
   onToggle: () => void;
+  onStar: () => void;
+  isStarred: boolean;
   index: number;
 }) {
   const isInactive = faculty.status === "Inactive";
@@ -136,8 +142,15 @@ function FacultyCard({
         }}
       />
 
-      {/* Status badge */}
-      <div className="absolute top-4 right-4 z-10">
+      {/* Status badge + star */}
+      <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5">
+        <motion.button
+          whileTap={{ scale: 0.75 }}
+          onClick={(e) => { e.stopPropagation(); onStar(); }}
+          className="p-1 rounded-lg hover:bg-white/10 transition-colors"
+        >
+          <Star size={13} className={isStarred ? "text-yellow-400 fill-yellow-400" : "text-white/25"} />
+        </motion.button>
         <span
           className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
             isInactive
@@ -221,6 +234,8 @@ function FacultyRow({
   onDelete,
   onView,
   onToggle,
+  onStar,
+  isStarred,
   index,
 }: {
   faculty: Faculty;
@@ -228,6 +243,8 @@ function FacultyRow({
   onDelete: () => void;
   onView: () => void;
   onToggle: () => void;
+  onStar: () => void;
+  isStarred: boolean;
   index: number;
 }) {
   return (
@@ -264,6 +281,9 @@ function FacultyRow({
       </div>
 
       <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+        <motion.button whileTap={{ scale: 0.75 }} onClick={onStar} className="glass p-2 rounded-xl hover:bg-white/10">
+          <Star size={14} className={isStarred ? "text-yellow-400 fill-yellow-400" : "text-white/25"} />
+        </motion.button>
         <span
           className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
             faculty.status === "Active"
@@ -722,6 +742,9 @@ export function FacultyPage() {
   const [sortBy, setSort]         = useState<"name" | "recent">("name");
   const [viewMode, setView]       = useState<"grid" | "list">("grid");
   const [showFilters, setFilters] = useState(false);
+  const [favFilter, setFavFilter] = useState<"all" | "starred">("all");
+  const favoritesList = useFavorites();
+  const starredFacultyIds = new Set(favoritesList.filter(f => f.type === "faculty" && f.starred).map(f => f.id));
 
   // Modal state
   const [showAdd, setShowAdd]         = useState(false);
@@ -755,13 +778,18 @@ export function FacultyPage() {
     if (deptFilter !== "All") list = list.filter((f) => f.department === deptFilter);
     if (statusFilter !== "All") list = list.filter((f) => f.status === statusFilter);
     if (genderFilter !== "All") list = list.filter((f) => f.gender === genderFilter);
-    list.sort((a, b) =>
-      sortBy === "name"
+    if (favFilter === "starred") list = list.filter((f) => starredFacultyIds.has(f.id));
+    list.sort((a, b) => {
+      // Pin starred to top
+      const aS = starredFacultyIds.has(a.id) ? 0 : 1;
+      const bS = starredFacultyIds.has(b.id) ? 0 : 1;
+      if (aS !== bS) return aS - bS;
+      return sortBy === "name"
         ? a.name.localeCompare(b.name)
-        : new Date(b.dateAdded).getTime() - new Date(a.dateAdded).getTime()
-    );
+        : new Date(b.dateAdded).getTime() - new Date(a.dateAdded).getTime();
+    });
     return list;
-  }, [allFaculty, query, deptFilter, statusFilter, genderFilter, sortBy]);
+  }, [allFaculty, query, deptFilter, statusFilter, genderFilter, sortBy, favFilter, starredFacultyIds]);
 
   const departments = useMemo(
     () => ["All", ...Array.from(new Set(allFaculty.map((f) => f.department))).sort()],
@@ -774,6 +802,7 @@ export function FacultyPage() {
       facultyStorage.add(data);
       toast.success(`${data.name} added to faculty!`);
       sounds.playSuccess(); haptics.success();
+      activityLog.add("faculty_added", data.name);
       setShowAdd(false);
     } catch (e: any) {
       toast.error(e.message); haptics.error();
@@ -886,6 +915,13 @@ export function FacultyPage() {
           <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }} className="space-y-3 overflow-hidden">
             <div>
+              <p className="text-white/40 text-xs uppercase tracking-widest mb-2">Favorites</p>
+              <div className="flex gap-2">
+                <Chip label="All" active={favFilter === "all"} onClick={() => setFavFilter("all")} />
+                <Chip label="⭐ Starred" active={favFilter === "starred"} onClick={() => setFavFilter("starred")} />
+              </div>
+            </div>
+            <div>
               <p className="text-white/40 text-xs uppercase tracking-widest mb-2">Department</p>
               <div className="flex gap-2 flex-wrap">
                 {departments.map((d) => (
@@ -958,6 +994,15 @@ export function FacultyPage() {
                   onEdit={() => { setEditTarget(f); setViewTarget(null); }}
                   onDelete={() => setDeleteTarget(f)}
                   onToggle={() => handleToggle(f)}
+                  isStarred={starredFacultyIds.has(f.id)}
+                  onStar={() => {
+                    if (starredFacultyIds.has(f.id)) {
+                      favorites.remove(f.id, "faculty");
+                    } else {
+                      favorites.add({ id: f.id, type: "faculty", label: f.name, sublabel: f.department, pinned: false, starred: true });
+                    }
+                    haptics.light(); sounds.playClick();
+                  }}
                 />
               ))}
             </AnimatePresence>
@@ -974,6 +1019,15 @@ export function FacultyPage() {
                   onEdit={() => { setEditTarget(f); setViewTarget(null); }}
                   onDelete={() => setDeleteTarget(f)}
                   onToggle={() => handleToggle(f)}
+                  isStarred={starredFacultyIds.has(f.id)}
+                  onStar={() => {
+                    if (starredFacultyIds.has(f.id)) {
+                      favorites.remove(f.id, "faculty");
+                    } else {
+                      favorites.add({ id: f.id, type: "faculty", label: f.name, sublabel: f.department, pinned: false, starred: true });
+                    }
+                    haptics.light(); sounds.playClick();
+                  }}
                 />
               ))}
             </AnimatePresence>
