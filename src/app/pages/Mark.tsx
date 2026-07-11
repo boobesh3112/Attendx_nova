@@ -12,6 +12,7 @@ import { sounds } from "../utils/sounds";
 import { timetableEngine } from "../utils/timetable";
 import { format } from "date-fns";
 import { pushNotifications } from "../utils/pushNotifications";
+import { activityLog } from "../utils/activityLog";
 import { SuccessCheckmark } from "../components/SuccessCheckmark";
 import { timeRange12h } from "../utils/timeFormat";
 
@@ -198,6 +199,7 @@ export function Mark() {
     toast.success("Attendance saved and locked successfully!");
     setShowSaveSuccess(true);
     const presentCount = records.filter(r => r.status === "present" || r.status === "onduty").length;
+    activityLog.add("attendance_marked", `${presentCount}/${records.length} present on ${today}`);
     pushNotifications.notifyDailySummary(presentCount, records.length);
     const allA = storage.getAttendance();
     setAllAttendance(allA);
