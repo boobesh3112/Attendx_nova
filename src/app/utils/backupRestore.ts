@@ -154,6 +154,11 @@ const KEY_MAP: Record<string, keyof Omit<BackupFile, "_meta">> = {
   // notifications
   notifications_enabled: "notifications",
   fcm_token:           "notifications",
+  // premium features
+  attendx_badges_seen:   "attendance",
+  attendx_favorites:     "user",
+  attendx_holidays:      "user",
+  attendx_activity_log:  "user",
 };
 
 // ─── Core: collect all localStorage data ─────────────────────────────────────
