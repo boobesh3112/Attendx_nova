@@ -3,7 +3,7 @@ import { motion, AnimatePresence, useAnimationFrame } from "motion/react";
 import {
   Users, UserPlus, Search, Filter, X, Phone, Mail,
   MessageCircle, Trash2, QrCode, Copy, Share2, BarcodeIcon,
-  AlertTriangle, User, Hash, BookOpen, Home, Building2, Edit3, Camera
+  AlertTriangle, User, Hash, BookOpen, Home, Building2, Edit3, Camera, Star
 } from "lucide-react";
 import { AnimatedIcon } from "../components/AnimatedIcon";
 import { MagicCard } from "../components/MagicCard";
@@ -15,10 +15,14 @@ import { toast } from "sonner";
 import { storage } from "../utils/storage";
 import { sounds } from "../utils/sounds";
 import { haptics } from "../utils/haptics";
+import { favorites, useFavorites } from "../utils/favorites";
+import { getBadge } from "../utils/badge";
+import { activityLog } from "../utils/activityLog";
 
 type AccomFilter = "all" | "Day Scholar" | "Hosteller";
 type AttendFilter = "all" | "high" | "medium" | "low";
 type PerfFilter = "all" | "top" | "average" | "risk";
+type FavFilter = "all" | "starred";
 
 function getAttendancePct(student: any, records: any): number | null {
   let p = 0, t = 0;
@@ -51,6 +55,9 @@ export function Students() {
   const [accomFilter, setAccomFilter] = useState<AccomFilter>("all");
   const [attendFilter, setAttendFilter] = useState<AttendFilter>("all");
   const [perfFilter, setPerfFilter] = useState<PerfFilter>("all");
+  const [favFilter, setFavFilter] = useState<FavFilter>("all");
+  const favoritesList = useFavorites();
+  const starredIds = new Set(favoritesList.filter(f => f.type === "student" && f.starred).map(f => f.id));
 
   const spinnerRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -89,6 +96,7 @@ export function Students() {
     sounds.playSuccess();
     haptics.success();
     toast.success("Student added successfully!");
+    activityLog.add("student_added", student.name);
   };
 
   const handleDeleteStudent = (id: string) => {
@@ -123,13 +131,14 @@ export function Students() {
   };
 
   const allRecords = storage.getAttendance();
-  const activeFilterCount = [accomFilter !== "all", attendFilter !== "all", perfFilter !== "all"].filter(Boolean).length;
+  const activeFilterCount = [accomFilter !== "all", attendFilter !== "all", perfFilter !== "all", favFilter !== "all"].filter(Boolean).length;
 
   const filteredStudents = students
     .filter(s => {
       const q = searchQuery.toLowerCase();
       if (q && !s.name?.toLowerCase().includes(q) && !s.rollNo?.toLowerCase().includes(q)) return false;
       if (accomFilter !== "all" && (s.hostelStatus || "Day Scholar") !== accomFilter) return false;
+      if (favFilter === "starred" && !starredIds.has(s.id)) return false;
       const pct = getAttendancePct(s, allRecords);
       if (attendFilter !== "all") {
         if (pct === null) return false;
@@ -145,11 +154,15 @@ export function Students() {
       }
       return true;
     })
-    .sort((a, b) =>
-      sortBy === "name"
+    .sort((a, b) => {
+      // Pin starred to top
+      const aS = starredIds.has(a.id) ? 0 : 1;
+      const bS = starredIds.has(b.id) ? 0 : 1;
+      if (aS !== bS) return aS - bS;
+      return sortBy === "name"
         ? (a.name || "").localeCompare(b.name || "")
-        : (a.rollNo || "").localeCompare(b.rollNo || "")
-    );
+        : (a.rollNo || "").localeCompare(b.rollNo || "");
+    });
 
   return (
     <div className="min-h-screen p-4 space-y-6 pb-24">
@@ -258,11 +271,25 @@ export function Students() {
               </div>
               {activeFilterCount > 0 && (
                 <motion.button whileTap={{ scale: 0.95 }}
-                  onClick={() => { setAccomFilter("all"); setAttendFilter("all"); setPerfFilter("all"); sounds.playClick(); }}
+                  onClick={() => { setAccomFilter("all"); setAttendFilter("all"); setPerfFilter("all"); setFavFilter("all"); sounds.playClick(); }}
                   className="text-purple-400 text-xs font-medium hover:text-purple-300">
                   Clear All
                 </motion.button>
               )}
+            </div>
+
+            {/* Favorites */}
+            <div>
+              <p className="text-white/40 text-xs uppercase tracking-widest mb-2">Favorites</p>
+              <div className="flex gap-2 flex-wrap">
+                {([{ key: "all", label: "All" }, { key: "starred", label: "⭐ Starred Only" }] as { key: FavFilter; label: string }[]).map(({ key, label }) => (
+                  <motion.button key={key} whileTap={{ scale: 0.95 }}
+                    onClick={() => { setFavFilter(key); sounds.playClick(); haptics.light(); }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${favFilter === key ? "bg-yellow-500/80 text-white" : "glass text-white/60 hover:bg-white/10"}`}>
+                    {label}
+                  </motion.button>
+                ))}
+              </div>
             </div>
 
             {/* Accommodation */}
@@ -333,7 +360,7 @@ export function Students() {
           </div>
         ) : (
           filteredStudents.map((student, index) => (
-            <StudentCard key={student.id} student={student} index={index} onClick={() => setShowDetails(student)} />
+            <StudentCard key={student.id} student={student} index={index} onClick={() => setShowDetails(student)} isStarred={starredIds.has(student.id)} />
           ))
         )}
       </motion.div>
@@ -367,16 +394,28 @@ export function Students() {
   );
 }
 
-function StudentCard({ student, index, onClick }: any) {
+function StudentCard({ student, index, onClick, isStarred }: any) {
   const records = storage.getAttendance();
   let present = 0, total = 0;
   Object.values(records).forEach((d: any) => {
     if (d.records) {
       const r = d.records.find((r: any) => r.studentId === student.id);
-      if (r) { total++; if (r.status === "present") present++; }
+      if (r) { total++; if (r.status === "present" || r.status === "onduty") present++; }
     }
   });
   const pct = total > 0 ? Math.round((present / total) * 100) : null;
+  const badge = pct !== null ? getBadge(pct) : null;
+
+  const handleStar = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (isStarred) {
+      favorites.remove(student.id, "student");
+    } else {
+      favorites.add({ id: student.id, type: "student", label: student.name, sublabel: student.rollNo, pinned: false, starred: true });
+    }
+    haptics.light();
+    sounds.playClick();
+  };
 
   return (
     <motion.div
@@ -386,22 +425,42 @@ function StudentCard({ student, index, onClick }: any) {
     >
     <MagicCard onClick={onClick} className="glass-strong rounded-2xl p-4 cursor-pointer hover:bg-white/10 transition-all">
       <div className="flex items-center gap-4">
-        <div className="w-12 h-12 bg-gradient-to-br from-purple-500 to-pink-500 rounded-full flex items-center justify-center text-white text-lg font-bold flex-shrink-0">
-          {student.name?.charAt(0)?.toUpperCase() || "?"}
+        {/* Avatar with badge overlay */}
+        <div className="relative flex-shrink-0">
+          <div className="w-12 h-12 bg-gradient-to-br from-purple-500 to-pink-500 rounded-full flex items-center justify-center text-white text-lg font-bold">
+            {student.name?.charAt(0)?.toUpperCase() || "?"}
+          </div>
+          {badge && (
+            <span className="absolute -bottom-1 -right-1 text-sm leading-none">{badge.emoji}</span>
+          )}
         </div>
         <div className="flex-1 min-w-0">
           <h3 className="text-white font-semibold truncate">{student.name}</h3>
           <p className="text-white/50 text-xs">Roll {student.rollNo} • {student.hostelStatus || "Day Scholar"}</p>
         </div>
-        <div className="text-right flex-shrink-0">
-          {pct !== null ? (
-            <span className={`text-sm font-bold ${pct >= 75 ? "text-green-400" : pct >= 50 ? "text-yellow-400" : "text-red-400"}`}>
-              {pct}%
-            </span>
-          ) : (
-            <div className="w-2 h-2 bg-green-400 rounded-full" />
-          )}
-          <p className="text-white/30 text-[10px] mt-0.5">{pct !== null ? "attendance" : "active"}</p>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          {/* Star button */}
+          <motion.button
+            whileTap={{ scale: 0.8 }}
+            onClick={handleStar}
+            className="p-1.5 rounded-lg hover:bg-white/10 transition-colors"
+            aria-label={isStarred ? "Unstar student" : "Star student"}
+          >
+            <Star
+              size={16}
+              className={isStarred ? "text-yellow-400 fill-yellow-400" : "text-white/30"}
+            />
+          </motion.button>
+          <div className="text-right">
+            {pct !== null ? (
+              <span className={`text-sm font-bold ${pct >= 75 ? "text-green-400" : pct >= 50 ? "text-yellow-400" : "text-red-400"}`}>
+                {pct}%
+              </span>
+            ) : (
+              <div className="w-2 h-2 bg-green-400 rounded-full" />
+            )}
+            <p className="text-white/30 text-[10px] mt-0.5">{pct !== null ? "attendance" : "active"}</p>
+          </div>
         </div>
       </div>
     </MagicCard>
