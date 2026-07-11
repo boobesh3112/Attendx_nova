@@ -6,6 +6,7 @@ import {
   CheckCircle, Archive, Clock, Camera, AlertTriangle, User,
   Phone, GraduationCap, BookOpen, Scan, Zap, Copy, ExternalLink,
   Sparkles, Timer, HelpCircle, Star, Pin, Heart, Bell, BellOff, Fingerprint, Share2, HardDrive, ShieldCheck, Key, ChevronRight, Info, Palette, Database,
+  History, Monitor, Tablet, Trash2, AlarmClock, RefreshCw, Pencil, Check, Plus, ChevronDown, Smartphone as SmartphoneIcon, Activity, Vibrate as VibrateIcon,
 } from "lucide-react";
 import { AnimatedIcon } from "../components/AnimatedIcon";
 import { toast } from "sonner";
@@ -54,6 +55,27 @@ import {
   formatBytes,
   formatBackupDate,
 } from "../utils/backupRestore";
+import {
+  backupHistory,
+  useBackupHistory,
+  getBackupReminderSettings,
+  setBackupReminderSettings,
+  isBackupOverdue,
+  snoozeBackupReminder,
+  dismissBackupReminder,
+  recordBackupDone,
+  type BackupRecord,
+} from "../utils/backupHistory";
+import { useLoginHistory, loginHistory, sessionDuration } from "../utils/loginHistory";
+import {
+  useShakeSettings,
+  ACTION_LABELS,
+  ACTION_EMOJIS,
+  requestMotionPermission,
+  type ShakeAction,
+  type ShakeSensitivity,
+} from "../utils/shakeGestures";
+import { activityLog } from "../utils/activityLog";
 
 // Safe localStorage helpers
 const getUser = () => {
@@ -212,6 +234,8 @@ export function Profile() {
   const setupData = getSetup();
 
   const doLogout = () => {
+    loginHistory.endSession();
+    activityLog.add("logout", "Logged out");
     localStorage.removeItem("session");
     toast.success("Logged out successfully");
     navigate("/login");
@@ -436,6 +460,8 @@ export function Profile() {
                   ))}
                 </div>
               </div>
+              {/* Login History */}
+              <LoginHistorySection />
             </SubPageWrapper>
           )}
 
@@ -526,6 +552,8 @@ export function Profile() {
                   </motion.button>
                 )}
               </div>
+              {/* Shake Gestures */}
+              <ShakeGesturesSection />
             </SubPageWrapper>
           )}
 
@@ -610,6 +638,8 @@ export function Profile() {
                 <SettingCard icon={Download} title="Backup Data" description="Create an encrypted .atbx backup" onClick={() => openSheet("backup")} />
               </div>
               <SettingCard icon={Upload} title="Restore Backup" description="Restore from a previous .atbx file" onClick={() => openSheet("restore")} />
+              <BackupReminderSection />
+              <BackupHistorySection />
               <SettingCard icon={Archive} title="End Semester" description="Archive current semester data" onClick={() => openSheet("endSemester")} danger />
             </SubPageWrapper>
           )}
@@ -1630,6 +1660,23 @@ function BackupModal({ onClose }: { onClose: () => void }) {
       setProgress(80);
 
       downloadBackup(backup);
+
+      // Record in backup history
+      try {
+        const backupBytes = new Blob([JSON.stringify(backup)]).size;
+        const setupData = (() => { try { return JSON.parse(localStorage.getItem("setupData") || "{}"); } catch { return {}; } })();
+        const label = `Backup_${new Date().toLocaleDateString("en", { month: "short", day: "numeric", year: "2-digit" }).replace(/\s/g, "")}`;
+        backupHistory.add({
+          name: label,
+          createdAt: new Date().toISOString(),
+          sizeBytes: backupBytes,
+          version: backup._meta?.version ?? "2.0",
+          type: "manual",
+          data: btoa(JSON.stringify(backup)).slice(0, 200000), // cap stored data
+        });
+        recordBackupDone();
+        activityLog.add("backup_created", label);
+      } catch { /* non-critical */ }
 
       // Step 3: Done
       setStepIdx(3);
@@ -2717,6 +2764,539 @@ function CreatorCard({ animMode }: { animMode: AnimationMode }) {
           <SocialCards />
         </div>
       </div>
+    </div>
+  );
+}
+
+// ─── Login History Section ────────────────────────────────────────────────────
+
+function LoginHistorySection() {
+  const events = useLoginHistory();
+  const [expanded, setExpanded] = useState(false);
+  const [showClearConfirm, setShowClearConfirm] = useState(false);
+
+  const METHOD_ICONS: Record<string, React.ReactNode> = {
+    password:    <Lock size={14} className="text-purple-400" />,
+    pin:         <SmartphoneIcon size={14} className="text-blue-400" />,
+    pattern:     <Activity size={14} className="text-teal-400" />,
+    fingerprint: <Fingerprint size={14} className="text-green-400" />,
+    face:        <Scan size={14} className="text-orange-400" />,
+  };
+
+  const DEVICE_ICONS: Record<string, React.ReactNode> = {
+    mobile:  <SmartphoneIcon size={12} className="text-white/40" />,
+    tablet:  <Tablet size={12} className="text-white/40" />,
+    desktop: <Monitor size={12} className="text-white/40" />,
+  };
+
+  const visible = expanded ? events : events.slice(0, 3);
+
+  const formatTime = (ts: string) => {
+    const d = new Date(ts);
+    const now = new Date();
+    const diff = now.getTime() - d.getTime();
+    const mins = Math.floor(diff / 60000);
+    if (mins < 1) return "Just now";
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h ago`;
+    return d.toLocaleDateString("en", { month: "short", day: "numeric" });
+  };
+
+  return (
+    <div className="glass-strong rounded-2xl p-5 space-y-4">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <History size={18} className="text-purple-400" />
+          <p className="text-white font-medium">Login History</p>
+        </div>
+        {events.length > 0 && (
+          <motion.button whileTap={{ scale: 0.95 }}
+            onClick={() => setShowClearConfirm(true)}
+            className="text-red-400/70 text-xs hover:text-red-400 transition-colors">
+            Clear
+          </motion.button>
+        )}
+      </div>
+
+      {events.length === 0 ? (
+        <p className="text-white/30 text-sm text-center py-3">No login history yet.</p>
+      ) : (
+        <div className="space-y-2">
+          {visible.map((ev) => (
+            <motion.div key={ev.id}
+              initial={{ opacity: 0, x: -12 }}
+              animate={{ opacity: 1, x: 0 }}
+              className={`flex items-start gap-3 p-3 rounded-xl transition-all ${
+                ev.isActive
+                  ? "bg-purple-500/15 border border-purple-500/30"
+                  : "bg-white/5"
+              }`}
+            >
+              <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center flex-shrink-0 mt-0.5">
+                {METHOD_ICONS[ev.method] ?? <Key size={14} className="text-white/50" />}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <p className="text-white text-sm font-medium capitalize">{ev.method} login</p>
+                  {ev.isActive && (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-green-500/20 text-green-400">
+                      Active
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                  {DEVICE_ICONS[ev.device]}
+                  <span className="text-white/40 text-xs">{ev.device} · {ev.browser}</span>
+                  <span className="text-white/25 text-xs">·</span>
+                  <span className="text-white/40 text-xs">{sessionDuration(ev)}</span>
+                </div>
+              </div>
+              <p className="text-white/30 text-xs flex-shrink-0">{formatTime(ev.timestamp)}</p>
+            </motion.div>
+          ))}
+
+          {events.length > 3 && (
+            <motion.button whileTap={{ scale: 0.97 }}
+              onClick={() => setExpanded(!expanded)}
+              className="w-full py-2 text-purple-400 text-xs font-medium flex items-center justify-center gap-1 hover:text-purple-300 transition-colors">
+              <motion.div animate={{ rotate: expanded ? 180 : 0 }} transition={{ duration: 0.2 }}>
+                <ChevronDown size={14} />
+              </motion.div>
+              {expanded ? "Show less" : `Show ${events.length - 3} more`}
+            </motion.button>
+          )}
+        </div>
+      )}
+
+      {/* Clear confirm */}
+      <AnimatePresence>
+        {showClearConfirm && (
+          <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }}
+            className="p-3 bg-red-500/10 rounded-xl border border-red-500/20 space-y-2">
+            <p className="text-white text-sm">Clear all login history?</p>
+            <div className="flex gap-2">
+              <motion.button whileTap={{ scale: 0.95 }}
+                onClick={() => { loginHistory.clear(); setShowClearConfirm(false); toast.success("Login history cleared"); haptics.light(); sounds.playClick(); }}
+                className="flex-1 py-2 bg-red-500/80 text-white rounded-lg text-xs font-semibold">
+                Clear All
+              </motion.button>
+              <motion.button whileTap={{ scale: 0.95 }}
+                onClick={() => setShowClearConfirm(false)}
+                className="flex-1 py-2 glass text-white/70 rounded-lg text-xs">
+                Cancel
+              </motion.button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+// ─── Backup Reminder Section ──────────────────────────────────────────────────
+
+function BackupReminderSection() {
+  const [settings, setSettings] = useState(getBackupReminderSettings);
+  const overdue = isBackupOverdue();
+
+  const update = (patch: Partial<typeof settings>) => {
+    const next = { ...settings, ...patch };
+    setSettings(next);
+    setBackupReminderSettings(patch);
+  };
+
+  const INTERVALS = [
+    { key: "daily",   label: "Daily" },
+    { key: "weekly",  label: "Weekly" },
+    { key: "monthly", label: "Monthly" },
+    { key: "never",   label: "Never" },
+  ] as const;
+
+  const lastBackup = settings.lastBackupAt
+    ? new Date(settings.lastBackupAt).toLocaleDateString("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
+    : null;
+
+  return (
+    <div className="glass-strong rounded-2xl p-5 space-y-4">
+      <div className="flex items-center gap-2">
+        <AlarmClock size={18} className={overdue ? "text-orange-400" : "text-white/70"} />
+        <p className="text-white font-medium">Backup Reminder</p>
+        {overdue && (
+          <span className="ml-auto text-[10px] font-semibold px-2 py-0.5 rounded-full bg-orange-500/20 text-orange-400">
+            Overdue
+          </span>
+        )}
+      </div>
+
+      {lastBackup && (
+        <p className="text-white/40 text-xs">Last backup: {lastBackup}</p>
+      )}
+
+      {overdue && (
+        <motion.div initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }}
+          className="p-3 rounded-xl bg-orange-500/10 border border-orange-500/20 space-y-2">
+          <p className="text-orange-300 text-sm font-medium">Time to back up your data!</p>
+          <div className="flex gap-2">
+            <motion.button whileTap={{ scale: 0.95 }}
+              onClick={() => { dismissBackupReminder(); setSettings(getBackupReminderSettings()); sounds.playClick(); haptics.light(); toast.success("Reminder dismissed"); }}
+              className="flex-1 py-1.5 glass text-white/60 rounded-lg text-xs">
+              Dismiss
+            </motion.button>
+            <motion.button whileTap={{ scale: 0.95 }}
+              onClick={() => { snoozeBackupReminder(24); setSettings(getBackupReminderSettings()); sounds.playClick(); haptics.light(); toast.success("Snoozed 24 hours"); }}
+              className="flex-1 py-1.5 bg-orange-500/70 text-white rounded-lg text-xs font-medium">
+              Snooze 24h
+            </motion.button>
+          </div>
+        </motion.div>
+      )}
+
+      <div>
+        <p className="text-white/40 text-xs uppercase tracking-widest mb-2">Reminder Interval</p>
+        <div className="grid grid-cols-4 gap-2">
+          {INTERVALS.map(({ key, label }) => (
+            <motion.button key={key} whileTap={{ scale: 0.95 }}
+              onClick={() => { update({ interval: key, dismissed: false }); sounds.playClick(); haptics.light(); }}
+              className={`py-2 rounded-xl text-xs font-medium transition-all ${settings.interval === key ? "bg-purple-600 text-white" : "glass text-white/60 hover:bg-white/10"}`}>
+              {label}
+            </motion.button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Backup History Section ───────────────────────────────────────────────────
+
+function BackupHistorySection() {
+  const records = useBackupHistory();
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [renameVal, setRenameVal] = useState("");
+  const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+
+  const visible = expanded ? records : records.slice(0, 5);
+
+  const handleRename = (id: string) => {
+    if (!renameVal.trim()) return;
+    backupHistory.rename(id, renameVal.trim());
+    setRenaming(null);
+    sounds.playClick(); haptics.light();
+    toast.success("Backup renamed");
+  };
+
+  const handleDelete = (id: string) => {
+    backupHistory.delete(id);
+    sounds.playClick(); haptics.light();
+    toast.success("Backup record deleted");
+  };
+
+  const handleDownload = (record: BackupRecord) => {
+    if (!record.data) { toast.error("Backup data not available for download"); return; }
+    try {
+      const blob = new Blob([atob(record.data)], { type: "application/octet-stream" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${record.name}.atbx`;
+      a.click();
+      URL.revokeObjectURL(url);
+      sounds.playSuccess(); haptics.success();
+      toast.success("Backup downloaded");
+    } catch { toast.error("Download failed"); }
+  };
+
+  return (
+    <div className="glass-strong rounded-2xl p-5 space-y-4">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Archive size={18} className="text-blue-400" />
+          <p className="text-white font-medium">Backup History</p>
+          {records.length > 0 && (
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400">
+              {records.length}
+            </span>
+          )}
+        </div>
+        {records.length > 0 && (
+          <motion.button whileTap={{ scale: 0.95 }}
+            onClick={() => setShowClearConfirm(true)}
+            className="text-red-400/70 text-xs hover:text-red-400 transition-colors">
+            Clear All
+          </motion.button>
+        )}
+      </div>
+
+      {records.length === 0 ? (
+        <p className="text-white/30 text-sm text-center py-3">No backups recorded yet.</p>
+      ) : (
+        <div className="space-y-2">
+          {visible.map((record, i) => {
+            const isLatest = i === 0;
+            const isRenaming = renaming === record.id;
+            return (
+              <motion.div key={record.id}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: i * 0.04 }}
+                className={`rounded-xl p-3 transition-all ${
+                  isLatest
+                    ? "bg-green-500/10 border border-green-500/25"
+                    : "bg-white/5"
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  <div className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5"
+                    style={{ background: isLatest ? "rgba(74,222,128,0.15)" : "rgba(255,255,255,0.08)" }}>
+                    <Archive size={16} className={isLatest ? "text-green-400" : "text-white/50"} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    {isRenaming ? (
+                      <div className="flex gap-2">
+                        <input
+                          value={renameVal}
+                          onChange={e => setRenameVal(e.target.value)}
+                          onKeyDown={e => { if (e.key === "Enter") handleRename(record.id); if (e.key === "Escape") setRenaming(null); }}
+                          autoFocus
+                          className="flex-1 bg-white/10 text-white text-sm rounded-lg px-2 py-1 outline-none border border-purple-500/50 min-w-0"
+                        />
+                        <motion.button whileTap={{ scale: 0.9 }} onClick={() => handleRename(record.id)}
+                          className="p-1.5 bg-purple-500/80 rounded-lg">
+                          <Check size={13} className="text-white" />
+                        </motion.button>
+                        <motion.button whileTap={{ scale: 0.9 }} onClick={() => setRenaming(null)}
+                          className="p-1.5 glass rounded-lg">
+                          <X size={13} className="text-white/60" />
+                        </motion.button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <p className="text-white text-sm font-medium truncate">{record.name}</p>
+                        {isLatest && <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-green-500/20 text-green-400 flex-shrink-0">Latest</span>}
+                      </div>
+                    )}
+                    <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded-full capitalize ${
+                        record.type === "manual"
+                          ? "bg-purple-500/20 text-purple-400"
+                          : "bg-blue-500/20 text-blue-400"
+                      }`}>{record.type}</span>
+                      <span className="text-white/30 text-xs">{formatBytes(record.sizeBytes)}</span>
+                      <span className="text-white/30 text-xs">v{record.version}</span>
+                    </div>
+                    <p className="text-white/25 text-xs mt-0.5">
+                      {new Date(record.createdAt).toLocaleDateString("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+                    </p>
+                  </div>
+                </div>
+
+                {!isRenaming && (
+                  <div className="flex gap-2 mt-2" onClick={e => e.stopPropagation()}>
+                    <motion.button whileTap={{ scale: 0.9 }}
+                      onClick={() => { setRenaming(record.id); setRenameVal(record.name); }}
+                      className="flex-1 py-1.5 glass rounded-lg text-white/50 hover:text-white text-xs flex items-center justify-center gap-1.5 hover:bg-white/10 transition-all">
+                      <Pencil size={11} /> Rename
+                    </motion.button>
+                    {record.data && (
+                      <motion.button whileTap={{ scale: 0.9 }}
+                        onClick={() => handleDownload(record)}
+                        className="flex-1 py-1.5 glass rounded-lg text-blue-400/70 hover:text-blue-400 text-xs flex items-center justify-center gap-1.5 hover:bg-white/10 transition-all">
+                        <Download size={11} /> Download
+                      </motion.button>
+                    )}
+                    <motion.button whileTap={{ scale: 0.9 }}
+                      onClick={() => handleDelete(record.id)}
+                      className="py-1.5 px-3 glass rounded-lg text-red-400/60 hover:text-red-400 text-xs hover:bg-red-500/10 transition-all">
+                      <Trash2 size={11} />
+                    </motion.button>
+                  </div>
+                )}
+              </motion.div>
+            );
+          })}
+
+          {records.length > 5 && (
+            <motion.button whileTap={{ scale: 0.97 }}
+              onClick={() => setExpanded(!expanded)}
+              className="w-full py-2 text-purple-400 text-xs font-medium flex items-center justify-center gap-1 hover:text-purple-300">
+              <motion.div animate={{ rotate: expanded ? 180 : 0 }} transition={{ duration: 0.2 }}>
+                <ChevronDown size={14} />
+              </motion.div>
+              {expanded ? "Show less" : `Show ${records.length - 5} more`}
+            </motion.button>
+          )}
+        </div>
+      )}
+
+      <AnimatePresence>
+        {showClearConfirm && (
+          <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }}
+            className="p-3 bg-red-500/10 rounded-xl border border-red-500/20 space-y-2">
+            <p className="text-white text-sm">Delete all backup history records?</p>
+            <div className="flex gap-2">
+              <motion.button whileTap={{ scale: 0.95 }}
+                onClick={() => { backupHistory.clear(); setShowClearConfirm(false); toast.success("Backup history cleared"); haptics.light(); sounds.playClick(); }}
+                className="flex-1 py-2 bg-red-500/80 text-white rounded-lg text-xs font-semibold">
+                Clear All
+              </motion.button>
+              <motion.button whileTap={{ scale: 0.95 }}
+                onClick={() => setShowClearConfirm(false)}
+                className="flex-1 py-2 glass text-white/70 rounded-lg text-xs">
+                Cancel
+              </motion.button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+// ─── Shake Gestures Section ───────────────────────────────────────────────────
+
+function ShakeGesturesSection() {
+  const { settings, update } = useShakeSettings();
+  const [permRequesting, setPermRequesting] = useState(false);
+
+  const ALL_ACTIONS: ShakeAction[] = [
+    "refresh_dashboard", "open_ai_assistant", "quick_attendance",
+    "backup_data", "undo_last", "open_notifications",
+    "open_timetable", "toggle_theme", "mark_attendance", "none",
+  ];
+
+  const SENSITIVITIES: { key: ShakeSensitivity; label: string; desc: string }[] = [
+    { key: "low",    label: "Low",    desc: "Strong shake" },
+    { key: "medium", label: "Medium", desc: "Normal shake" },
+    { key: "high",   label: "High",   desc: "Light shake" },
+  ];
+
+  const COOLDOWNS: { ms: number; label: string }[] = [
+    { ms: 1000, label: "1s" },
+    { ms: 2000, label: "2s" },
+    { ms: 3000, label: "3s" },
+    { ms: 5000, label: "5s" },
+  ];
+
+  const handleToggle = async () => {
+    if (!settings.enabled) {
+      setPermRequesting(true);
+      const granted = await requestMotionPermission();
+      setPermRequesting(false);
+      if (!granted) {
+        toast.error("Motion sensor permission denied.");
+        haptics.error(); sounds.playError();
+        return;
+      }
+    }
+    update({ enabled: !settings.enabled });
+    sounds.playClick(); haptics.light();
+    toast.success(settings.enabled ? "Shake gestures disabled" : "Shake gestures enabled");
+  };
+
+  return (
+    <div className="glass-strong rounded-2xl p-5 space-y-5">
+      {/* Header + toggle */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <RefreshCw size={18} className="text-purple-400" />
+          <div>
+            <p className="text-white font-medium">Shake Gestures</p>
+            <p className="text-white/40 text-xs">Accelerometer-based actions</p>
+          </div>
+        </div>
+        <motion.button whileTap={{ scale: 0.95 }} onClick={handleToggle} disabled={permRequesting}
+          className={`w-14 h-8 rounded-full transition-colors duration-300 relative disabled:opacity-50 ${settings.enabled ? "bg-purple-500" : "bg-white/20"}`}>
+          {permRequesting
+            ? <motion.div animate={{ rotate: 360 }} transition={{ duration: 0.8, repeat: Infinity, ease: "linear" }}
+                className="absolute inset-0 m-auto w-5 h-5 border-2 border-white/30 border-t-white rounded-full" />
+            : <motion.div animate={{ x: settings.enabled ? 26 : 2 }} transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                className="absolute top-1 w-6 h-6 bg-white rounded-full shadow-md" />}
+        </motion.button>
+      </div>
+
+      <AnimatePresence>
+        {settings.enabled && (
+          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }} className="space-y-4 overflow-hidden">
+
+            {/* Action */}
+            <div>
+              <p className="text-white/40 text-xs uppercase tracking-widest mb-2">Shake Action</p>
+              <div className="grid grid-cols-2 gap-2">
+                {ALL_ACTIONS.map(action => (
+                  <motion.button key={action} whileTap={{ scale: 0.95 }}
+                    onClick={() => { update({ action }); sounds.playClick(); haptics.light(); }}
+                    className={`p-2.5 rounded-xl text-left transition-all flex items-center gap-2 ${
+                      settings.action === action
+                        ? "bg-purple-600/80 text-white"
+                        : "glass text-white/60 hover:bg-white/10"
+                    }`}>
+                    <span className="text-sm">{ACTION_EMOJIS[action]}</span>
+                    <span className="text-xs font-medium leading-tight">{ACTION_LABELS[action]}</span>
+                  </motion.button>
+                ))}
+              </div>
+            </div>
+
+            {/* Sensitivity */}
+            <div>
+              <p className="text-white/40 text-xs uppercase tracking-widest mb-2">Sensitivity</p>
+              <div className="grid grid-cols-3 gap-2">
+                {SENSITIVITIES.map(({ key, label, desc }) => (
+                  <motion.button key={key} whileTap={{ scale: 0.95 }}
+                    onClick={() => { update({ sensitivity: key }); sounds.playClick(); haptics.light(); }}
+                    className={`p-2.5 rounded-xl text-center transition-all ${
+                      settings.sensitivity === key
+                        ? "bg-purple-600/80 text-white"
+                        : "glass text-white/60 hover:bg-white/10"
+                    }`}>
+                    <p className="text-xs font-semibold">{label}</p>
+                    <p className="text-white/40 text-[10px] mt-0.5">{desc}</p>
+                  </motion.button>
+                ))}
+              </div>
+            </div>
+
+            {/* Feedback toggles */}
+            <div className="flex gap-3">
+              <motion.button whileTap={{ scale: 0.95 }}
+                onClick={() => { update({ vibration: !settings.vibration }); sounds.playClick(); haptics.light(); }}
+                className={`flex-1 py-2.5 rounded-xl flex items-center justify-center gap-2 text-sm transition-all ${
+                  settings.vibration ? "bg-purple-600/70 text-white" : "glass text-white/50"
+                }`}>
+                <VibrateIcon size={15} />
+                <span className="text-xs font-medium">Vibration</span>
+              </motion.button>
+              <motion.button whileTap={{ scale: 0.95 }}
+                onClick={() => { update({ sound: !settings.sound }); sounds.playClick(); haptics.light(); }}
+                className={`flex-1 py-2.5 rounded-xl flex items-center justify-center gap-2 text-sm transition-all ${
+                  settings.sound ? "bg-purple-600/70 text-white" : "glass text-white/50"
+                }`}>
+                <Volume2 size={15} />
+                <span className="text-xs font-medium">Sound</span>
+              </motion.button>
+            </div>
+
+            {/* Cooldown */}
+            <div>
+              <p className="text-white/40 text-xs uppercase tracking-widest mb-2">Cooldown</p>
+              <div className="grid grid-cols-4 gap-2">
+                {COOLDOWNS.map(({ ms, label }) => (
+                  <motion.button key={ms} whileTap={{ scale: 0.95 }}
+                    onClick={() => { update({ cooldownMs: ms }); sounds.playClick(); haptics.light(); }}
+                    className={`py-2 rounded-xl text-xs font-medium transition-all ${
+                      settings.cooldownMs === ms ? "bg-purple-600/80 text-white" : "glass text-white/60 hover:bg-white/10"
+                    }`}>
+                    {label}
+                  </motion.button>
+                ))}
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
