@@ -16,6 +16,7 @@ import { AICompanion } from "../components/AICompanion";
 import { PatternLock, patternAuth } from "../components/PatternLock";
 import { ForgotPasswordModal } from "../components/ForgotPasswordModal";
 import type { AssistantState } from "../utils/aiCompanion";
+import { activityLog } from "../utils/activityLog";
 
 type LoginMethod = "password" | "pin" | "pattern" | "fingerprint" | "face";
 type Mode = "signin" | "signup";
@@ -41,7 +42,8 @@ export function Login() {
   const [focusedField, setFocusedField] = useState<string | null>(null);
   const passwordTypingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const handleLoginSuccess = useCallback(() => {
+  const handleLoginSuccess = useCallback((method: LoginMethod = "password") => {
+    activityLog.add("login", `Logged in via ${method}`);
     localStorage.setItem("session", "active");
     navigate("/app", { replace: true });
   }, [navigate]);
@@ -170,7 +172,7 @@ export function Login() {
       toast.success("Login successful!");
       setTimeout(() => setAssistantState("celebrating"), 600);
       setTimeout(() => setAssistantState("waving"), 900);
-      setTimeout(() => { handleLoginSuccess(); }, 1200);
+      setTimeout(() => { handleLoginSuccess("pin"); }, 1200);
     } else {
       setIsErrorShaking(true); sounds.playError(); haptics.error();
       const newFail = failCount + 1; setFailCount(newFail);
@@ -212,7 +214,7 @@ export function Login() {
         sounds.playSuccess(); haptics.success();
         setTimeout(() => setAssistantState("waving"), 900);
         await new Promise(resolve => setTimeout(resolve, 400));
-        handleLoginSuccess();
+        handleLoginSuccess("fingerprint");
       } else {
         setIsLoading(false);
         setAssistantState("confused"); setAssistantMessage("Fingerprint not recognized~");
@@ -239,7 +241,7 @@ export function Login() {
     setShowFaceScan(false);
     toast.success("Face authentication successful!");
     sounds.playSuccess(); haptics.success();
-    setTimeout(() => { handleLoginSuccess(); }, 300);
+    setTimeout(() => { handleLoginSuccess("face"); }, 300);
   };
 
   const handleFaceScanCancel = () => setShowFaceScan(false);
@@ -476,7 +478,7 @@ export function Login() {
                           if (patternAuth.verify(drawn)) {
                             setAssistantState("success"); setAssistantMessage("Pattern matched! 🔓");
                             toast.success("Login successful!"); sounds.playSuccess(); haptics.success();
-                            setTimeout(handleLoginSuccess, 800);
+                            setTimeout(() => handleLoginSuccess("pattern"), 800);
                           } else {
                             sounds.playError(); haptics.error();
                             setAssistantState("confused"); setAssistantMessage("Wrong pattern, try again~");
