@@ -3,8 +3,10 @@ import { motion, AnimatePresence } from "motion/react";
 import { Home, CheckSquare, Users, User, Calendar, GraduationCap } from "lucide-react";
 import { AIChatbot } from "../components/AIChatbot";
 import { AutoLogoutWarning } from "../components/AutoLogoutWarning";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { useScreenSize, getNavConfig } from "../hooks/useScreenSize";
+import { shakeDetector, loadShakeSettings } from "../utils/shakeGestures";
+import { triggerRipple } from "../utils/ripple";
 import { AnimatedIcon } from "../components/AnimatedIcon";
 import { useAutoLogout } from "../hooks/useAutoLogout";
 import { useKeyboardShortcuts } from "../hooks/useKeyboardShortcuts";
@@ -49,6 +51,26 @@ export function MainLayout() {
     { path: "/app/faculty",    icon: GraduationCap, label: "Faculty",   key: "f" },
     { path: "/app/profile",    icon: User,          label: "Profile",   key: "p" },
   ];
+
+  // Shake gesture handler
+  const handleShake = useCallback(() => {
+    const s = loadShakeSettings();
+    if (!s.enabled || s.action === "none") return;
+    if (s.action === "navigate_home" || s.action === "refresh_dashboard") navigate("/app");
+    else if (s.action === "navigate_mark" || s.action === "mark_attendance" || s.action === "quick_attendance") navigate("/app/mark");
+    else if (s.action === "navigate_students") navigate("/app/students");
+    else if (s.action === "navigate_faculty") navigate("/app/faculty");
+    else if (s.action === "open_timetable") navigate("/app/timetable");
+    else if (s.action === "navigate_profile") navigate("/app/profile");
+    else if (s.action === "toggle_theme") window.dispatchEvent(new CustomEvent("attendx-toggle-theme"));
+    else if (s.action === "open_ai_assistant") window.dispatchEvent(new CustomEvent("attendx-open-chatbot"));
+    else if (s.action === "open_notifications") window.dispatchEvent(new CustomEvent("attendx-open-notifications"));
+  }, [navigate]);
+
+  useEffect(() => {
+    shakeDetector.start(handleShake);
+    return () => shakeDetector.stop();
+  }, [handleShake]);
 
   // Keyboard shortcuts — navigate between pages
   useKeyboardShortcuts(
@@ -178,7 +200,8 @@ export function MainLayout() {
               <motion.button
                 key={item.path}
                 ref={(el) => (itemRefs.current[index] = el)}
-                onClick={() => {
+                onClick={(e) => {
+                  if (itemRefs.current[index]) triggerRipple(e, itemRefs.current[index]!, { color: "rgba(167,139,250,0.3)", glow: true });
                   if (!isActive(item.path)) {
                     sounds.playPageTransition();
                     haptics.light();
