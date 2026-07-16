@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef, forwardRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
   CheckCircle, XCircle, Briefcase, Coffee, MoreHorizontal, Save, Lock, Unlock,
@@ -79,7 +79,7 @@ const SORT_PERSIST_KEY = "attendx_mark_sort";
 function getStudentAttendancePct(studentId: string, allAttendance: Record<string, any>): number {
   let total = 0, present = 0;
   Object.values(allAttendance).forEach((day: any) => {
-    if (day?.records) {
+    if (Array.isArray(day?.records)) {
       const rec = day.records.find((r: any) => r.studentId === studentId);
       if (rec) { total++; if (rec.status === "present" || rec.status === "onduty") present++; }
     }
@@ -157,7 +157,7 @@ export function Mark() {
     const loadedStudents = storage.getStudents();
     setStudents(loadedStudents);
     const todayAttendance = storage.getAttendance(today);
-    if (todayAttendance.records) {
+    if (Array.isArray(todayAttendance.records)) {
       const map: Record<string, AttendanceStatus> = {};
       todayAttendance.records.forEach((r: StudentAttendance) => { map[r.studentId] = r.status; });
       setAttendance(map);
@@ -517,16 +517,16 @@ function SendReportMenu({ onWhatsApp, onWhatsAppBusiness }: { onWhatsApp: () => 
 
 // ─── StudentAttendanceCard ────────────────────────────────────────────────────
 
-function StudentAttendanceCard({
-  student, status, onMarkAttendance, isLocked, index, pct
-}: {
+const StudentAttendanceCard = forwardRef<HTMLDivElement, {
   student: any;
   status: AttendanceStatus;
   onMarkAttendance: (status: AttendanceStatus) => void;
   isLocked: boolean;
   index: number;
   pct: number;
-}) {
+}>(function StudentAttendanceCard({
+  student, status, onMarkAttendance, isLocked, index, pct
+}, ref) {
   const [dragX, setDragX] = useState(0);
   const [flash, setFlash] = useState<"present" | "absent" | null>(null);
 
@@ -558,7 +558,7 @@ function StudentAttendanceCard({
   const pctColor = pct >= 90 ? "text-green-400" : pct >= 75 ? "text-yellow-400" : "text-red-400";
 
   return (
-    <motion.div layout initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }}
+    <motion.div ref={ref} layout initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0, scale: 0.95 }} transition={{ delay: Math.min(index * 0.03, 0.3), ease: [0.25, 0.46, 0.45, 0.94] }}
       className="relative">
       <div className="absolute inset-y-0 left-3 flex items-center pointer-events-none z-0">
@@ -608,4 +608,4 @@ function StudentAttendanceCard({
       </motion.div>
     </motion.div>
   );
-}
+});
