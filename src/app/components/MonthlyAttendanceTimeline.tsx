@@ -23,7 +23,7 @@ function buildMonthData(students: any[], attendance: Record<string, any>): Month
   Object.entries(attendance).forEach(([dateStr, data]) => {
     const [y, m] = dateStr.split("-");
     const key = `${y}-${m}`;
-    const records: any[] = data?.records || [];
+    const records: any[] = Array.isArray(data?.records) ? data.records : [];
     if (records.length === 0) return;
     const p = records.filter((r: any) => r.status === "present" || r.status === "onduty").length;
     const pct = totalStudents > 0 ? (p / totalStudents) * 100 : 0;
