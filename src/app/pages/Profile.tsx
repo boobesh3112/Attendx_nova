@@ -17,6 +17,7 @@ import { haptics } from "../utils/haptics";
 import { tts } from "../utils/tts";
 import { faceAuth } from "../utils/faceAuth";
 import { themeSystem, type ThemeMode } from "../utils/themeSystem";
+import { isDynamicModeEnabled, setDynamicModeEnabled } from "../utils/dynamicTheme";
 import { FaceScan } from "../components/FaceScan";
 import { format } from "date-fns";
 import { animationMode, type AnimationMode } from "../utils/animationMode";
@@ -117,6 +118,7 @@ export function Profile() {
   const [hapticsEnabled, setHapticsEnabled] = useState(storage.getSetting("hapticsEnabled", true));
   const [ttsEnabled, setTtsEnabled] = useState(tts.isEnabled());
   const [currentTheme, setCurrentTheme] = useState<ThemeMode>(themeSystem.getTheme());
+  const [dynamicModeOn, setDynamicModeOn] = useState(() => isDynamicModeEnabled());
   const [faceEnabled, setFaceEnabled] = useState(faceAuth.isEnabled());
   const [showFaceScan, setShowFaceScan] = useState(false);
   const [fingerprintRegistered, setFingerprintRegistered] = useState(isWebAuthnRegistered());
@@ -501,6 +503,53 @@ export function Profile() {
                   </motion.p>
                 )}
               </div>
+
+              {/* Dynamic Theme Overlay */}
+              <div className="glass-strong rounded-2xl p-5">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-3">
+                    <AnimatedIcon icon={Clock} size={20} iconCls={dynamicModeOn ? "text-amber-400" : "text-white"} anim={dynamicModeOn ? "breathe" : "float"} />
+                    <div>
+                      <p className="text-white font-medium">Dynamic Theme</p>
+                      <p className="text-white/50 text-xs">
+                        {dynamicModeOn ? "Active — ambient effects follow time of day" : "Auto time-based ambient overlays"}
+                      </p>
+                    </div>
+                  </div>
+                  <motion.button whileTap={{ scale: 0.95 }}
+                    onClick={() => {
+                      const next = !dynamicModeOn;
+                      setDynamicModeOn(next);
+                      setDynamicModeEnabled(next);
+                      sounds.playClick(); haptics.light();
+                      toast.success(next ? "Dynamic Theme enabled" : "Dynamic Theme disabled");
+                    }}
+                    className={`w-14 h-8 rounded-full transition-colors duration-300 relative ${dynamicModeOn ? "bg-amber-500" : "bg-white/20"}`}
+                  >
+                    <motion.div animate={{ x: dynamicModeOn ? 26 : 2 }} transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                      className="absolute top-1 w-6 h-6 bg-white rounded-full shadow-md" />
+                  </motion.button>
+                </div>
+                {dynamicModeOn && (
+                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="grid grid-cols-2 gap-1.5 mt-3 pt-3 border-t border-white/10">
+                    {[
+                      { emoji: "☀️", label: "Morning", time: "6–12" },
+                      { emoji: "🌤", label: "Afternoon", time: "12–17" },
+                      { emoji: "🌇", label: "Evening", time: "17–21" },
+                      { emoji: "🌙", label: "Night", time: "21–6" },
+                    ].map(p => (
+                      <div key={p.label} className="flex items-center gap-2 px-2 py-1.5 bg-white/5 rounded-lg">
+                        <span>{p.emoji}</span>
+                        <div>
+                          <p className="text-white/70 text-[10px] font-medium">{p.label}</p>
+                          <p className="text-white/30 text-[9px]">{p.time}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </motion.div>
+                )}
+              </div>
+
               {/* Animation Mode */}
               <div className="glass-strong rounded-2xl p-5">
                 <div className="flex items-center gap-3 mb-4">
@@ -2239,7 +2288,14 @@ const DEFAULT_TIMETABLE: CustomTimetable = {
 function loadCustomTimetable(): CustomTimetable {
   try {
     const raw = localStorage.getItem("custom_timetable");
-    return raw ? { ...DEFAULT_TIMETABLE, ...JSON.parse(raw) } : { ...DEFAULT_TIMETABLE };
+    if (!raw) return { ...DEFAULT_TIMETABLE };
+    const parsed = JSON.parse(raw);
+    const merged = { ...DEFAULT_TIMETABLE, ...parsed };
+    return {
+      ...merged,
+      workingDays: Array.isArray(merged.workingDays) ? merged.workingDays : [...DEFAULT_TIMETABLE.workingDays],
+      subjects: Array.isArray(merged.subjects) ? merged.subjects : [...DEFAULT_TIMETABLE.subjects],
+    };
   } catch { return { ...DEFAULT_TIMETABLE }; }
 }
 
