@@ -471,7 +471,7 @@ function StudentCard({ student, index, onClick, isStarred }: any) {
 function AddStudentModal({ onClose, onAdd }: any) {
   const [formData, setFormData] = useState({
     name: "", rollNo: "", regNo: "", phone: "", email: "",
-    hostelStatus: "Day Scholar", gender: "Male", semester: "",
+    hostelStatus: "Day Scholar", gender: "Male", semester: "", dob: "",
   });
   const [errors, setErrors] = useState<any>({});
 
@@ -531,6 +531,7 @@ function AddStudentModal({ onClose, onAdd }: any) {
             </div>
           </div>
           <StudentFormField label="Semester" value={formData.semester} onChange={v => setFormData({ ...formData, semester: v })} placeholder="e.g. 5" />
+          <StudentFormField label="Date of Birth (optional)" value={formData.dob} onChange={v => setFormData({ ...formData, dob: v })} placeholder="MM-DD e.g. 07-16" />
           <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} type="submit"
             className="w-full py-4 bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-xl font-semibold shadow-lg shadow-purple-500/30">
             Add Student
