@@ -46,6 +46,10 @@ import { Link } from "react-router";
 import { HolidayBanner } from "../components/HolidayBanner";
 import { holidayManager } from "../utils/holidays";
 import { useActivityLog, getActivityIcon, getActivityColor, getActivityLabel, getRelativeTime } from "../utils/activityLog";
+import { SecurityScoreWidget } from "../components/SecurityScoreWidget";
+import { DynamicThemeAmbient, useDynamicTheme } from "../components/DynamicThemeAmbient";
+import { BirthdayCelebrationWidget } from "../components/BirthdayCelebrationWidget";
+import { MonthlyAttendanceTimeline } from "../components/MonthlyAttendanceTimeline";
 
 // Safe localStorage helpers
 const safeGetItem = (key: string, fallback = "{}") => {
@@ -94,7 +98,7 @@ export function Home() {
 
   const setupData = safeGetItem("setupData");
   const user = safeGetItem("user");
-  const students = storage.getStudents();
+  const students = storage.getStudents() ?? [];
 
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
@@ -105,13 +109,16 @@ export function Home() {
     setInsights(generateInsights());
   }, []);
 
+  const { isDynamic, config: dynConfig } = useDynamicTheme();
+
   const getGreeting = useCallback(() => {
+    if (isDynamic) return dynConfig.greeting;
     const h = currentTime.getHours();
     if (h < 12) return "Good Morning";
     if (h < 17) return "Good Afternoon";
     if (h < 21) return "Good Evening";
     return "Good Night";
-  }, [currentTime]);
+  }, [currentTime, isDynamic, dynConfig]);
 
   const getCurrentClass = useCallback(() => {
     const now = currentTime.getHours() * 60 + currentTime.getMinutes();
@@ -133,7 +140,7 @@ export function Home() {
   const totalStudents = students.length || 0;
   const todayKey = format(currentTime, "yyyy-MM-dd");
   const todayAttendanceData = storage.getAttendance(todayKey);
-  const todayRecords = todayAttendanceData?.records || [];
+  const todayRecords = Array.isArray(todayAttendanceData?.records) ? todayAttendanceData.records : [];
   const present = todayRecords.filter((r: any) => r.status === "present").length;
   const absent = todayRecords.filter((r: any) => r.status === "absent").length;
   const onDuty = todayRecords.filter((r: any) => r.status === "onduty").length;
@@ -142,11 +149,11 @@ export function Home() {
     : 0;
 
   // Real attendance data from storage
-  const allAttendance = storage.getAttendance();
+  const allAttendance = storage.getAttendance() ?? {};
   const allDates = Object.keys(allAttendance).sort().slice(-30);
   const avgAttendance = allDates.length > 0
     ? Math.round(allDates.reduce((sum, date) => {
-        const recs = allAttendance[date]?.records || [];
+        const recs = Array.isArray(allAttendance[date]?.records) ? allAttendance[date].records : [];
         const p = recs.filter((r: any) => r.status === "present" || r.status === "onduty").length;
         return sum + (totalStudents > 0 ? (p / totalStudents) * 100 : 0);
       }, 0) / allDates.length)
@@ -194,7 +201,8 @@ export function Home() {
       "recent-activity",
     ];
     try {
-      const dismissed = JSON.parse(localStorage.getItem("dismissedNotifications") || "[]");
+      const parsed = JSON.parse(localStorage.getItem("dismissedNotifications") || "[]");
+      const dismissed = Array.isArray(parsed) ? parsed : [];
       return allNotifIds.filter(id => !dismissed.includes(id)).length;
     } catch {
       return allNotifIds.length;
@@ -205,9 +213,12 @@ export function Home() {
   const avatarLetter = user.name?.charAt(0)?.toUpperCase() || "C";
 
   return (
-    <div className="min-h-screen p-4 space-y-6 pb-24">
+    <div className="min-h-screen p-4 space-y-6 pb-24 relative">
       {/* Gyroscope specular highlight (AMOLED high mode only) */}
       <GyroscopeBackground />
+
+      {/* Dynamic theme ambient effects */}
+      <DynamicThemeAmbient />
 
       {/* Top Actions */}
       <motion.div
@@ -264,13 +275,35 @@ export function Home() {
         </div>
       </motion.div>
 
+      {/* Birthday celebration widget */}
+      <BirthdayCelebrationWidget />
+
       {/* Greeting Card */}
       <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
         className="glass-strong rounded-2xl p-6 relative overflow-hidden"
+        style={isDynamic ? {
+          borderColor: `${dynConfig.accent1}40`,
+          borderWidth: 1,
+          boxShadow: `0 0 24px ${dynConfig.glow}`,
+        } : undefined}
       >
-        <div className="absolute top-0 right-0 w-40 h-40 bg-white/10 rounded-full blur-3xl pointer-events-none" />
+        <div
+          className="absolute top-0 right-0 w-40 h-40 rounded-full blur-3xl pointer-events-none"
+          style={{ background: isDynamic ? `${dynConfig.accent1}20` : "rgba(255,255,255,0.1)" }}
+        />
+        {isDynamic && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.8 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="absolute top-3 right-3 flex items-center gap-1 px-2 py-1 rounded-full text-xs"
+            style={{ background: `${dynConfig.accent1}20`, color: dynConfig.accent1 }}
+          >
+            <span>{dynConfig.emoji}</span>
+            <span className="font-medium">{dynConfig.label}</span>
+          </motion.div>
+        )}
         <div className="relative z-10 flex items-start gap-4">
           {/* Avatar with ambient status ring */}
           <AmbientStatusRing status={isOnline ? "synced" : "offline"} size={56}>
@@ -319,7 +352,7 @@ export function Home() {
         </div>
 
         <div className="space-y-2">
-          {timetableEngine.getTodaySchedule().slice(0, 5).map((period: any) => (
+          {(timetableEngine.getTodaySchedule() ?? []).slice(0, 5).map((period: any) => (
             <div
               key={period.id}
               className="glass p-3 rounded-xl flex items-center gap-3"
@@ -471,6 +504,12 @@ export function Home() {
 
       {/* Streak Tracker */}
       <StreakTracker />
+
+      {/* Security Score Widget */}
+      <SecurityScoreWidget />
+
+      {/* Monthly Attendance Timeline */}
+      <MonthlyAttendanceTimeline />
 
       {/* Today's Attendance Distribution — Donut Chart */}
       {todayRecords.length > 0 && (
@@ -814,7 +853,9 @@ function NotificationCenterModal({ onClose, students }: { onClose: () => void; s
   const [dismissedNotifs, setDismissedNotifs] = useState<string[]>(() => {
     try {
       const stored = localStorage.getItem("dismissedNotifications");
-      return stored ? JSON.parse(stored) : [];
+      if (!stored) return [];
+      const parsed = JSON.parse(stored);
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
       return [];
     }
@@ -932,6 +973,7 @@ const NotificationCard = forwardRef<HTMLDivElement, {
 
   return (
     <motion.div
+      ref={ref}
       drag="x"
       dragConstraints={{ left: 0, right: 0 }}
       dragElastic={0.2}
