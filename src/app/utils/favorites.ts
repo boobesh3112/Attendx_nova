@@ -23,7 +23,8 @@ const KEY = "attendx_favorites";
 function load(): FavoriteItem[] {
   try {
     const raw = localStorage.getItem(KEY);
-    return raw ? JSON.parse(raw) : [];
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
   } catch { return []; }
 }
 
@@ -82,7 +83,10 @@ import { useState, useEffect } from "react";
 export function useFavorites() {
   const [list, setList] = useState<FavoriteItem[]>(() => favorites.getAll());
   useEffect(() => {
-    const handler = (e: Event) => setList((e as CustomEvent<FavoriteItem[]>).detail);
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<FavoriteItem[]>).detail;
+      setList(Array.isArray(detail) ? detail : []);
+    };
     window.addEventListener("favorites-updated", handler as EventListener);
     return () => window.removeEventListener("favorites-updated", handler as EventListener);
   }, []);
