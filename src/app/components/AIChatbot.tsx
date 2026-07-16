@@ -173,7 +173,7 @@ export function AIChatbot() {
                   <AnimatedIcon icon={Sparkles} size={18} iconCls="text-white" anim="pulse" />
                 </div>
                 <div>
-                  <p className="text-white font-semibold text-sm">AI Assistant</p>
+                  <p className="text-white font-semibold text-sm">Nova AI 💻 </p>
                   <div className="flex items-center gap-1.5">
                     <motion.div
                       animate={{ scale: [1, 1.3, 1] }}
