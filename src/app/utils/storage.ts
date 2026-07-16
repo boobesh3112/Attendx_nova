@@ -18,13 +18,17 @@ const ls = {
 
 const parse = <T>(raw: string | null, fallback: T): T => {
   if (!raw) return fallback;
-  try { return JSON.parse(raw) as T; } catch { return fallback; }
+  try {
+    const result = JSON.parse(raw);
+    return result != null ? (result as T) : fallback;
+  } catch { return fallback; }
 };
 
 export const storage = {
   // ── Students ──────────────────────────────────────────────────────────────
   getStudents: (): any[] => {
-    return parse<any[]>(ls.get("students"), []);
+    const result = parse<any>(ls.get("students"), []);
+    return Array.isArray(result) ? result : [];
   },
 
   saveStudents: (students: any[]): void => {
@@ -54,7 +58,8 @@ export const storage = {
 
   // ── Attendance ────────────────────────────────────────────────────────────
   getAttendance: (date?: string): any => {
-    const records = parse<Record<string, any>>(ls.get("attendanceRecords"), {});
+    const result = parse<any>(ls.get("attendanceRecords"), {});
+    const records = (result && typeof result === "object" && !Array.isArray(result)) ? result : {};
     return date ? (records[date] ?? {}) : records;
   },
 
