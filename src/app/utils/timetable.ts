@@ -55,7 +55,10 @@ export class TimetableEngine {
   loadTimetable() {
     const stored = localStorage.getItem("timetable");
     if (stored) {
-      this.timetable = JSON.parse(stored);
+      try {
+        const parsed = JSON.parse(stored);
+        this.timetable = (parsed && typeof parsed === "object" && !Array.isArray(parsed)) ? parsed : null;
+      } catch { this.timetable = null; }
     }
 
     const currentSetStored = localStorage.getItem("currentSet");
