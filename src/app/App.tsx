@@ -15,6 +15,7 @@ import { seedDemoData } from "./utils/seedData";
 import { themeManager } from "./utils/theme";
 import { notificationManager } from "./utils/notifications";
 import { themeSystem } from "./utils/themeSystem";
+import { DevConsole } from "./components/DevConsole";
 
 export default function App() {
   useEffect(() => {
@@ -69,6 +70,9 @@ export default function App() {
 
       {/* Top scroll progress bar — 3px gradient line fills as user scrolls */}
       <TopScrollBar />
+
+      {/* Hidden Developer Console — unlock with Ctrl+Shift+D, passcode 12063112 */}
+      <DevConsole />
     </PostLoginIntroProvider>
     </UndoSnackbarProvider>
     </ErrorBoundary>
