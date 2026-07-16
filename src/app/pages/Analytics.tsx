@@ -10,6 +10,7 @@ import { sounds } from "../utils/sounds";
 import { haptics } from "../utils/haptics";
 import { getTopStudents } from "../utils/badge";
 import { BadgeLeaderboardSection } from "../components/AttendanceBadge";
+import { RadarChart } from "../components/RadarChart";
 import { toast } from "sonner";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -71,7 +72,7 @@ export function Analytics() {
 
     filteredDates.forEach(date => {
       const dayData = attendanceData[date];
-      if (dayData && dayData.records) {
+      if (dayData && Array.isArray(dayData.records) && dayData.records.length > 0) {
         totalDays++;
         dayData.records.forEach((record: any) => {
           if (record.status === "present") totalPresent++;
@@ -108,7 +109,7 @@ export function Analytics() {
       let present = 0;
       let absent = 0;
 
-      if (dayData && dayData.records) {
+      if (dayData && Array.isArray(dayData.records)) {
         dayData.records.forEach((record: any) => {
           if (record.status === "present") present++;
           else if (record.status === "absent") absent++;
@@ -147,7 +148,7 @@ export function Analytics() {
     });
 
     Object.values(attendanceData).forEach((dayData: any) => {
-      if (dayData.records) {
+      if (Array.isArray(dayData?.records)) {
         dayData.records.forEach((record: any) => {
           if (studentStats[record.studentId]) {
             studentStats[record.studentId].total++;
@@ -209,6 +210,29 @@ export function Analytics() {
     () => getTopStudents(students, attendanceData).slice(0, 10),
     [students, attendanceData]
   );
+
+  // Radar chart metrics — computed from real stats
+  const radarMetrics = useMemo(() => {
+    const s = stats;
+    const attendance = s.avgAttendance || 0;
+    const consistency = s.attendanceDays > 0
+      ? Math.round((1 - (s.daysBelow75 || 0) / Math.max(1, s.attendanceDays)) * 100)
+      : 0;
+    const topPerf = topPerformers.length > 0
+      ? Math.round(topPerformers.reduce((sum, p: any) => sum + (p.percentage || 0), 0) / topPerformers.length)
+      : 0;
+    const lowPct = students.length > 0
+      ? Math.round((1 - (lowAttendance.length / students.length)) * 100)
+      : 100;
+    return [
+      { label: "Attendance", value: attendance },
+      { label: "Consistency", value: consistency },
+      { label: "Top Performers", value: topPerf },
+      { label: "Class Health", value: lowPct },
+      { label: "Tracking", value: s.attendanceDays > 0 ? Math.min(100, s.attendanceDays * 3) : 0 },
+      { label: "Engagement", value: Math.min(100, Math.round((students.length / Math.max(1, students.length)) * attendance)) },
+    ];
+  }, [stats, topPerformers, lowAttendance, students]);
 
   const generatePDF = () => {
     const doc = new jsPDF();
@@ -691,6 +715,28 @@ export function Analytics() {
               <p className="text-white/40 text-xs mt-1">{bestWorstDay.worst.count} session{bestWorstDay.worst.count !== 1 ? "s" : ""} avg</p>
               <TrendingDown size={32} className="absolute bottom-3 right-3 text-red-400/20" />
             </motion.div>
+          </div>
+        </motion.div>
+      )}
+
+      {/* Class Performance Radar Chart */}
+      {stats.attendanceDays > 0 && (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="glass-strong rounded-2xl p-5"
+        >
+          <h3 className="text-lg font-semibold text-white mb-4">Class Performance Radar</h3>
+          <div className="flex justify-center">
+            <RadarChart metrics={radarMetrics} size={260} color="#a78bfa" />
+          </div>
+          <div className="grid grid-cols-2 gap-2 mt-4">
+            {radarMetrics.map(m => (
+              <div key={m.label} className="flex items-center justify-between px-3 py-1.5 glass rounded-xl">
+                <span className="text-white/50 text-xs">{m.label}</span>
+                <span className="text-purple-300 text-xs font-bold">{m.value}%</span>
+              </div>
+            ))}
           </div>
         </motion.div>
       )}
