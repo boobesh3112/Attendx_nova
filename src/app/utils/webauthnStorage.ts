@@ -1,12 +1,21 @@
 /**
- * WebAuthn Credential Storage — AttendX
+ * WebAuthn Credential Storage
+ *
+ * Production-ready structure with localStorage as the backing store
+ * (swappable to any DB by replacing the load/save functions).
+ *
+ * Security model:
+ *   • Private key never leaves the authenticator (hardware/platform)
+ *   • We store only the PUBLIC credential ID + public key bytes + counter
+ *   • Replay attacks prevented by monotonically-increasing counter check
+ *   • Challenges are single-use: generated fresh, consumed on verify
  */
 
 export interface StoredCredential {
-  credentialId: string;
-  publicKey: string;
-  counter: number;
-  deviceType: string;
+  credentialId: string;          // base64url-encoded credential ID
+  publicKey: string;             // base64url-encoded COSE public key
+  counter: number;               // sign counter for replay protection
+  deviceType: string;            // "platform" | "cross-platform"
   backedUp: boolean;
   transports?: AuthenticatorTransport[];
   userId: string;
@@ -16,19 +25,23 @@ export interface StoredCredential {
 }
 
 export interface PendingChallenge {
-  challenge: string;
+  challenge: string;             // base64url random bytes
   userId: string;
   type: "register" | "authenticate" | "attendance";
-  expiresAt: number;
-  sessionId?: string;
+  expiresAt: number;             // epoch ms
+  sessionId?: string;            // for attendance use-case
 }
 
-const CRED_KEY  = "wa_credentials";
+const CRED_KEY = "wa_credentials";
 const CHALL_KEY = "wa_challenges";
 
+// ─── Credentials ─────────────────────────────────────────────────────────────
+
 function loadCredentials(): StoredCredential[] {
-  try { return JSON.parse(localStorage.getItem(CRED_KEY) ?? "[]"); }
-  catch { return []; }
+  try {
+    const parsed = JSON.parse(localStorage.getItem(CRED_KEY) ?? "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch { return []; }
 }
 
 function saveCredentials(list: StoredCredential[]): void {
@@ -42,8 +55,6 @@ export const credentialStore = {
   },
 
   getCredentialsByUser(userId: string): StoredCredential[] {
-    // ✅ Fixed — added safety check for undefined userId
-    if (!userId || typeof userId !== "string") return [];
     return loadCredentials().filter(c => c.userId === userId);
   },
 
@@ -63,13 +74,7 @@ export const credentialStore = {
     saveCredentials(loadCredentials().filter(c => c.userId !== userId));
   },
 
-  // ✅ Fixed — added missing deleteCredential method
-  deleteCredential(credentialId: string): void {
-    saveCredentials(loadCredentials().filter(c => c.credentialId !== credentialId));
-  },
-
   hasCredentials(userId: string): boolean {
-    if (!userId || typeof userId !== "string") return false;
     return loadCredentials().some(c => c.userId === userId);
   },
 
@@ -77,6 +82,8 @@ export const credentialStore = {
     return loadCredentials();
   },
 };
+
+// ─── Challenges (single-use, expire in 5 min) ────────────────────────────────
 
 function loadChallenges(): Record<string, PendingChallenge> {
   try { return JSON.parse(localStorage.getItem(CHALL_KEY) ?? "{}"); }
@@ -90,6 +97,7 @@ function saveChallenges(map: Record<string, PendingChallenge>): void {
 export const challengeStore = {
   save(userId: string, challenge: PendingChallenge): void {
     const map = loadChallenges();
+    // Purge expired challenges
     const now = Date.now();
     Object.keys(map).forEach(k => { if (map[k].expiresAt < now) delete map[k]; });
     map[userId] = challenge;
@@ -118,6 +126,9 @@ export const challengeStore = {
   },
 };
 
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+/** Generate a cryptographically-random base64url challenge */
 export function generateChallenge(): string {
   const bytes = new Uint8Array(32);
   crypto.getRandomValues(bytes);
@@ -125,8 +136,6 @@ export function generateChallenge(): string {
 }
 
 export function bufferToBase64url(buf: ArrayBuffer | Uint8Array): string {
-  // ✅ Fixed — added safety check
-  if (!buf) return "";
   const uint8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
   let str = "";
   for (const byte of uint8) str += String.fromCharCode(byte);
@@ -134,18 +143,16 @@ export function bufferToBase64url(buf: ArrayBuffer | Uint8Array): string {
 }
 
 export function base64urlToBuffer(b64: string): Uint8Array {
-  // ✅ Fixed — added safety check
-  if (!b64 || typeof b64 !== "string") return new Uint8Array(0);
-  const padded = b64
-    .replace(/-/g, "+")
-    .replace(/_/g, "/")
-    .padEnd(b64.length + (4 - (b64.length % 4)) % 4, "=");
+  const padded = b64.replace(/-/g, "+").replace(/_/g, "/").padEnd(
+    b64.length + (4 - (b64.length % 4)) % 4, "="
+  );
   const bin = atob(padded);
   const buf = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
   return buf;
 }
 
+/** Derive a stable userId from the stored user object */
 export function deriveUserId(): string {
   try {
     const user = JSON.parse(localStorage.getItem("user") ?? "{}");
