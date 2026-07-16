@@ -25,9 +25,10 @@ function calcStreak(attendanceData: Record<string, any>, totalStudents: number) 
   for (let i = 0; i < 90; i++) {
     const d   = format(subDays(today, i), "yyyy-MM-dd");
     const day = attendanceData[d];
-    if (!day?.records?.length) break; // gap → end of current streak
+    const recs = Array.isArray(day?.records) ? day.records : [];
+    if (!recs.length) break; // gap → end of current streak
     const pct = totalStudents > 0
-      ? (day.records.filter((r: any) => r.status === "present" || r.status === "onduty").length / totalStudents) * 100
+      ? (recs.filter((r: any) => r.status === "present" || r.status === "onduty").length / totalStudents) * 100
       : 0;
     if (pct >= 75) { run++; }
     else break;
@@ -39,9 +40,10 @@ function calcStreak(attendanceData: Record<string, any>, totalStudents: number) 
   const allKeys = Object.keys(attendanceData).sort();
   for (const k of allKeys) {
     const day = attendanceData[k];
-    if (!day?.records?.length) { longest = Math.max(longest, tempRun); tempRun = 0; continue; }
+    const recs = Array.isArray(day?.records) ? day.records : [];
+    if (!recs.length) { longest = Math.max(longest, tempRun); tempRun = 0; continue; }
     const pct = totalStudents > 0
-      ? (day.records.filter((r: any) => r.status === "present" || r.status === "onduty").length / totalStudents) * 100
+      ? (recs.filter((r: any) => r.status === "present" || r.status === "onduty").length / totalStudents) * 100
       : 0;
     if (pct >= 75) tempRun++;
     else { longest = Math.max(longest, tempRun); tempRun = 0; }
@@ -53,9 +55,10 @@ function calcStreak(attendanceData: Record<string, any>, totalStudents: number) 
     const d   = format(subDays(today, 6 - i), "yyyy-MM-dd");
     const day = attendanceData[d];
     const label = format(subDays(today, 6 - i), "EEE")[0];
-    if (!day?.records?.length) return { label, status: "none" as const };
+    const recs = Array.isArray(day?.records) ? day.records : [];
+    if (!recs.length) return { label, status: "none" as const };
     const pct = totalStudents > 0
-      ? (day.records.filter((r: any) => r.status === "present" || r.status === "onduty").length / totalStudents) * 100
+      ? (recs.filter((r: any) => r.status === "present" || r.status === "onduty").length / totalStudents) * 100
       : 0;
     return { label, status: pct >= 75 ? "good" as const : "poor" as const };
   });
