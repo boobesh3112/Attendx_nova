@@ -41,8 +41,25 @@ export function Timetable() {
   useEffect(() => { loadTimetable(); }, []);
 
   const loadTimetable = () => {
-    const stored = localStorage.getItem("timetable");
-    if (stored) setTimetable(JSON.parse(stored));
+    try {
+      const stored = localStorage.getItem("timetable");
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          const DAYS_KEYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const;
+          const ensureDay = (set: any) => {
+            if (!set || typeof set !== "object") return Object.fromEntries(DAYS_KEYS.map(d => [d, []]));
+            return Object.fromEntries(DAYS_KEYS.map(d => [d, Array.isArray(set[d]) ? set[d] : []]));
+          };
+          setTimetable({
+            semesterName: parsed.semesterName ?? "",
+            academicYear: parsed.academicYear ?? "",
+            set1: ensureDay(parsed.set1),
+            set2: ensureDay(parsed.set2),
+          });
+        }
+      }
+    } catch { /* keep default state */ }
     setCurrentSet(timetableEngine.getCurrentSet());
   };
 
