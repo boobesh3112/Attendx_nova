@@ -12,7 +12,7 @@ export function LiveAttendanceCounter() {
       const todayAttendance = storage.getAttendance(today);
       const students = storage.getStudents();
 
-      if (todayAttendance.records) {
+      if (Array.isArray(todayAttendance.records) && todayAttendance.records.length > 0) {
         const present = todayAttendance.records.filter((r: any) => r.status === "present").length;
         const total = students.length;
         const percentage = total > 0 ? Math.round((present / total) * 100) : 0;
