@@ -22,7 +22,8 @@ class NotificationManager {
 
   private loadNotifications() {
     const saved = storage.getSetting("notifications", []);
-    this.notifications = saved.map((n: any) => ({
+    const list = Array.isArray(saved) ? saved : [];
+    this.notifications = list.map((n: any) => ({
       ...n,
       timestamp: new Date(n.timestamp)
     }));
