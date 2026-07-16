@@ -26,7 +26,10 @@ const KEY = "attendx_activity_log";
 const MAX = 50;
 
 function load(): ActivityEvent[] {
-  try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch { return []; }
+  try {
+    const parsed = JSON.parse(localStorage.getItem(KEY) || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch { return []; }
 }
 
 function save(list: ActivityEvent[]): void {
@@ -113,7 +116,10 @@ export function getRelativeTime(timestamp: string): string {
 export function useActivityLog(n = 8): ActivityEvent[] {
   const [list, setList] = useState<ActivityEvent[]>(() => activityLog.getRecent(n));
   useEffect(() => {
-    const handler = (e: Event) => setList((e as CustomEvent<ActivityEvent[]>).detail.slice(0, n));
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<ActivityEvent[]>).detail;
+      setList(Array.isArray(detail) ? detail.slice(0, n) : []);
+    };
     window.addEventListener("activity-log-updated", handler as EventListener);
     return () => window.removeEventListener("activity-log-updated", handler as EventListener);
   }, [n]);
