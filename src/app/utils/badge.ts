@@ -26,7 +26,7 @@ export function getBadge(pct: number): BadgeInfo | null {
 export function getStudentAttendancePct(studentId: string, allAttendance: Record<string, any>): number {
   let p = 0, t = 0;
   Object.values(allAttendance).forEach((d: any) => {
-    if (d.records) {
+    if (Array.isArray(d?.records)) {
       const r = d.records.find((rec: any) => rec.studentId === studentId);
       if (r) { t++; if (r.status === "present" || r.status === "onduty") p++; }
     }
