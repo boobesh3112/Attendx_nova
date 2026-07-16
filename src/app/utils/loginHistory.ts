@@ -38,7 +38,10 @@ function detectBrowser(): string {
 }
 
 function loadHistory(): LoginEvent[] {
-  try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]"); } catch { return []; }
+  try {
+    const parsed = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch { return []; }
 }
 
 function saveHistory(list: LoginEvent[]): void {
@@ -107,7 +110,10 @@ export function sessionDuration(event: LoginEvent): string {
 export function useLoginHistory(): LoginEvent[] {
   const [list, setList] = useState<LoginEvent[]>(() => loginHistory.getAll());
   useEffect(() => {
-    const handler = (e: Event) => setList((e as CustomEvent<LoginEvent[]>).detail);
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<LoginEvent[]>).detail;
+      setList(Array.isArray(detail) ? detail : []);
+    };
     window.addEventListener("login-history-updated", handler as EventListener);
     return () => window.removeEventListener("login-history-updated", handler as EventListener);
   }, []);
