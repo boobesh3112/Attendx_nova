@@ -17,7 +17,10 @@ export interface Holiday {
 const KEY = "attendx_holidays";
 
 function load(): Holiday[] {
-  try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch { return []; }
+  try {
+    const parsed = JSON.parse(localStorage.getItem(KEY) || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch { return []; }
 }
 
 function save(list: Holiday[]): void {
