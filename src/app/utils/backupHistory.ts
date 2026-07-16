@@ -28,7 +28,10 @@ const MAX_DATA     = 5;
 // ─── History ──────────────────────────────────────────────────────────────────
 
 function loadHistory(): BackupRecord[] {
-  try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]"); } catch { return []; }
+  try {
+    const parsed = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch { return []; }
 }
 
 function saveHistory(list: BackupRecord[]): void {
@@ -132,7 +135,10 @@ export function dismissBackupReminder(): void {
 export function useBackupHistory(): BackupRecord[] {
   const [list, setList] = useState<BackupRecord[]>(() => backupHistory.getAll());
   useEffect(() => {
-    const handler = (e: Event) => setList((e as CustomEvent<BackupRecord[]>).detail);
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<BackupRecord[]>).detail;
+      setList(Array.isArray(detail) ? detail : []);
+    };
     window.addEventListener("backup-history-updated", handler as EventListener);
     return () => window.removeEventListener("backup-history-updated", handler as EventListener);
   }, []);
