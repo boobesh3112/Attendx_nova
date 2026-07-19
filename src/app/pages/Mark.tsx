@@ -1,9 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef, forwardRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import {
-  CheckCircle, XCircle, Briefcase, Coffee, MoreHorizontal, Save, Lock, Unlock,
-  MessageCircle, AlertCircle, BookOpen, Clock, SlidersHorizontal, X, ArrowUpDown
-} from "lucide-react";
+import { CircleCheck as CheckCircle, Circle as XCircle, Briefcase, Coffee, MoveHorizontal as MoreHorizontal, Save, Lock, Clock as Unlock, MessageCircle, CircleAlert as AlertCircle, BookOpen, Clock, SlidersHorizontal, X, ArrowUpDown } from "lucide-react";
 import { AnimatedIcon } from "../components/AnimatedIcon";
 import { toast } from "sonner";
 import { storage } from "../utils/storage";
@@ -558,8 +555,12 @@ const StudentAttendanceCard = forwardRef<HTMLDivElement, {
   const pctColor = pct >= 90 ? "text-green-400" : pct >= 75 ? "text-yellow-400" : "text-red-400";
 
   return (
-    <motion.div ref={ref} layout initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, scale: 0.95 }} transition={{ delay: Math.min(index * 0.03, 0.3), ease: [0.25, 0.46, 0.45, 0.94] }}
+    <motion.div ref={ref} layout
+      initial={{ opacity: 0, y: 24, filter: "blur(6px)" }}
+      whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+      viewport={{ once: true, margin: "-30px" }}
+      exit={{ opacity: 0, scale: 0.95 }}
+      transition={{ duration: 0.45, ease: [0.25, 0.46, 0.45, 0.94] }}
       className="relative">
       <div className="absolute inset-y-0 left-3 flex items-center pointer-events-none z-0">
         <motion.span animate={{ opacity: dragX > 40 ? 1 : 0 }} className="text-green-400 text-xs font-bold">✓ Present</motion.span>
