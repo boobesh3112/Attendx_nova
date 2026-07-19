@@ -131,10 +131,11 @@ export function Timetable() {
       {/* Set Selector */}
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="flex gap-3">
         {(["set1", "set2"] as const).map(set => (
-          <button key={set} onClick={() => setCurrentSet(set)}
-            className={`flex-1 py-3 rounded-xl font-semibold transition-all ${currentSet === set ? "bg-gradient-to-r from-purple-500 to-pink-500 text-white" : "glass text-white/70"}`}>
+          <motion.button key={set} whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
+            onClick={() => setCurrentSet(set)}
+            className={`flex-1 py-3 rounded-xl font-semibold transition-all ${currentSet === set ? "bg-gradient-to-r from-purple-500 to-pink-500 text-white shadow-lg shadow-purple-500/30" : "glass text-white/70"}`}>
             {set === "set1" ? "Set 1" : "Set 2"}
-          </button>
+          </motion.button>
         ))}
       </motion.div>
 
@@ -142,23 +143,26 @@ export function Timetable() {
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
         className="flex gap-2 overflow-x-auto pb-2 no-scrollbar">
         {DAY_LABELS.map((day, index) => (
-          <button key={day} onClick={() => setSelectedDay(index)}
-            className={`px-4 py-2 rounded-xl whitespace-nowrap font-medium transition-all ${selectedDay === index ? "bg-white text-purple-600" : "glass text-white/70"}`}>
+          <motion.button key={day} whileHover={{ scale: 1.06, y: -2 }} whileTap={{ scale: 0.94 }}
+            onClick={() => setSelectedDay(index)}
+            className={`px-4 py-2 rounded-xl whitespace-nowrap font-medium transition-all ${selectedDay === index ? "bg-white text-purple-600 shadow-md" : "glass text-white/70"}`}>
             {day}
-          </button>
+          </motion.button>
         ))}
       </motion.div>
 
       {/* Action Buttons */}
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="flex gap-3">
-        <button ref={addPeriodBtnRef} onClick={() => scrollToAndOpen(addPeriodBtnRef, () => setShowAddModal(true))}
+        <motion.button ref={addPeriodBtnRef} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
+          onClick={() => scrollToAndOpen(addPeriodBtnRef, () => setShowAddModal(true))}
           className="flex-1 glass py-3 rounded-xl flex items-center justify-center gap-2 text-white">
           <AnimatedIcon icon={Plus} size={20} anim="bounce" />
           Add Period
-        </button>
-        <button onClick={copyFromPreviousDay} disabled={selectedDay === 0} className="glass py-3 px-4 rounded-xl disabled:opacity-50">
+        </motion.button>
+        <motion.button whileHover={{ scale: selectedDay === 0 ? 1 : 1.06 }} whileTap={{ scale: 0.94 }}
+          onClick={copyFromPreviousDay} disabled={selectedDay === 0} className="glass py-3 px-4 rounded-xl disabled:opacity-50">
           <AnimatedIcon icon={Copy} size={20} iconCls="text-white" anim="float" />
-        </button>
+        </motion.button>
       </motion.div>
 
       {/* Schedule list with auto-detected breaks */}
@@ -468,7 +472,8 @@ function PeriodModal({ period, existingPeriods, onSave, onClose }: {
             <label className="text-white/70 text-sm mb-2 block">Color</label>
             <div className="grid grid-cols-5 gap-2">
               {SUBJECT_COLORS.map(color => (
-                <button key={color} type="button" onClick={() => setFormData({ ...formData, color })}
+                <motion.button key={color} type="button" whileHover={{ scale: 1.15 }} whileTap={{ scale: 0.9 }}
+                  onClick={() => setFormData({ ...formData, color })}
                   className={`w-full aspect-square rounded-lg ${formData.color === color ? "ring-2 ring-white ring-offset-2 ring-offset-transparent" : ""}`}
                   style={{ backgroundColor: color }} />
               ))}
@@ -476,8 +481,10 @@ function PeriodModal({ period, existingPeriods, onSave, onClose }: {
           </div>
 
           <div className="flex gap-3 pt-4">
-            <button type="button" onClick={onClose} className="flex-1 glass py-3 rounded-xl text-white font-semibold">Cancel</button>
-            <button type="submit" className="flex-1 bg-gradient-to-r from-purple-500 to-pink-500 py-3 rounded-xl text-white font-semibold">Save</button>
+            <motion.button type="button" whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
+              onClick={onClose} className="flex-1 glass py-3 rounded-xl text-white font-semibold">Cancel</motion.button>
+            <motion.button type="submit" whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
+              className="flex-1 bg-gradient-to-r from-purple-500 to-pink-500 py-3 rounded-xl text-white font-semibold shadow-lg shadow-purple-500/30">Save</motion.button>
           </div>
         </form>
       </motion.div>
