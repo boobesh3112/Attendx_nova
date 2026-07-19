@@ -1,10 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence, useAnimationFrame } from "motion/react";
-import {
-  Users, UserPlus, Search, Filter, X, Phone, Mail,
-  MessageCircle, Trash2, QrCode, Copy, Share2, BarcodeIcon,
-  AlertTriangle, User, Hash, BookOpen, Home, Building2, Edit3, Camera, Star
-} from "lucide-react";
+import { Users, UserPlus, Search, ListFilter as Filter, X, Phone, Mail, MessageCircle, Trash2, QrCode, Copy, Share2, Barcode as BarcodeIcon, TriangleAlert as AlertTriangle, User, Hash, BookOpen, Chrome as Home, Building2, CreditCard as Edit3, Camera, Star } from "lucide-react";
 import { AnimatedIcon } from "../components/AnimatedIcon";
 import { MagicCard } from "../components/MagicCard";
 import { AnimatedProgressBar } from "../components/AnimatedProgressBar";
@@ -419,9 +415,10 @@ function StudentCard({ student, index, onClick, isStarred }: any) {
 
   return (
     <motion.div
-      initial={{ opacity: 0, x: -20 }}
-      animate={{ opacity: 1, x: 0 }}
-      transition={{ delay: index * 0.04 }}
+      initial={{ opacity: 0, y: 32, filter: "blur(6px)" }}
+      whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+      viewport={{ once: true, margin: "-40px" }}
+      transition={{ duration: 0.5, delay: Math.min(index * 0.05, 0.4), ease: [0.25, 0.46, 0.45, 0.94] }}
     >
     <MagicCard onClick={onClick} className="glass-strong rounded-2xl p-4 cursor-pointer hover:bg-white/10 transition-all">
       <div className="flex items-center gap-4">
