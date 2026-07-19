@@ -10,6 +10,7 @@
 
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router";
+import { motion } from "motion/react";
 import { CinematicIntro } from "../components/CinematicIntro";
 import { ClassRepSplash } from "../components/ClassRepSplash";
 
@@ -39,6 +40,13 @@ export function Splash() {
     return <ClassRepSplash onGetStarted={() => navigate("/login")} />;
   }
 
-  // Invisible frame while auth check runs (< 1 frame visible)
-  return <div className="fixed inset-0 bg-black" />;
+  // Minimal frame while auth check runs — fades out so it never flashes
+  return (
+    <motion.div
+      initial={{ opacity: 1 }}
+      animate={{ opacity: 0 }}
+      transition={{ duration: 0.4, ease: "easeInOut" }}
+      className="fixed inset-0 bg-black z-[60] pointer-events-none"
+    />
+  );
 }
