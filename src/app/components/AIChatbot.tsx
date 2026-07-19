@@ -6,7 +6,7 @@ const LiquidEther = lazy(() =>
   import("./LiquidEther").then((m) => ({ default: m.LiquidEther }))
 );
 import {
-  MessageCircle, X, Send, Bot, Sparkles, TrendingUp,
+  X, Send, Bot, Sparkles,
   Users, BarChart3, Clock, AlertTriangle, ChevronRight, Trash2, Lightbulb
 } from "lucide-react";
 import { AnimatedIcon } from "./AnimatedIcon";
@@ -22,7 +22,7 @@ interface Message {
   role: "user" | "bot";
   text: string;
   timestamp: Date;
-  actions?: { label: string; path?: string; fn?: () => void }[];
+  actions?: { label: string; fn?: () => void }[];
   insights?: string[];
 }
 
@@ -32,213 +32,265 @@ const SUGGESTED_PROMPTS = [
   "Who has low attendance?",
   "How many students are present?",
   "Top performers this week",
-  "Attendance trends",
+  "Give me attendance summary",
 ];
 
-// ─── Build rich app context for Claude ───────────────────────────────────────
+// ─── Build rich app context ───────────────────────────────────────────────────
 
 function buildAppContext(): string {
   try {
-    const user       = JSON.parse(localStorage.getItem("user")      ?? "{}");
-    const setupData  = JSON.parse(localStorage.getItem("setupData") ?? "{}");
-    const students   = storage.getStudents();
-    const records    = JSON.parse(localStorage.getItem("attendanceRecords") ?? "{}");
-    const today      = format(new Date(), "yyyy-MM-dd");
-    const todayName  = format(new Date(), "EEEE");
+    const user      = JSON.parse(localStorage.getItem("user")      ?? "{}");
+    const setupData = JSON.parse(localStorage.getItem("setupData") ?? "{}");
+    const students  = storage.getStudents();
+    const records   = JSON.parse(localStorage.getItem("attendanceRecords") ?? "{}");
+    const today     = format(new Date(), "yyyy-MM-dd");
+    const todayName = format(new Date(), "EEEE");
 
     // Today's attendance
-    const todayRecord = records[today] ?? {};
-    const presentToday = students.filter((s: any) => todayRecord[s.id] === "present").length;
-    const absentToday  = students.filter((s: any) => todayRecord[s.id] === "absent").length;
+    const todayRecord   = records[today] ?? {};
+    const presentToday  = students.filter((s: any) => todayRecord[s.id] === "present").length;
+    const absentToday   = students.filter((s: any) => todayRecord[s.id] === "absent").length;
     const absenteeNames = students
       .filter((s: any) => todayRecord[s.id] === "absent")
       .map((s: any) => s.name)
-      .slice(0, 10)
+      .slice(0, 15)
+      .join(", ");
+    const presentNames  = students
+      .filter((s: any) => todayRecord[s.id] === "present")
+      .map((s: any) => s.name)
+      .slice(0, 15)
       .join(", ");
 
-    // Per-student attendance percentages
+    // Per-student stats
     const studentStats = students.map((s: any) => {
-      const allDays  = Object.values(records) as Record<string, string>[];
-      const total    = allDays.filter((d) => d[s.id] !== undefined).length;
-      const present  = allDays.filter((d) => d[s.id] === "present").length;
-      const pct      = total > 0 ? Math.round((present / total) * 100) : 0;
+      const allDays = Object.values(records) as Record<string, string>[];
+      const total   = allDays.filter((d) => d[s.id] !== undefined).length;
+      const present = allDays.filter((d) => d[s.id] === "present").length;
+      const pct     = total > 0 ? Math.round((present / total) * 100) : 0;
       return { name: s.name, rollNo: s.rollNo, pct, present, total };
     });
 
-    const lowAttendance = studentStats.filter((s) => s.pct < 75)
+    const lowAttendance = studentStats
+      .filter((s) => s.pct < 75)
       .sort((a, b) => a.pct - b.pct)
-      .slice(0, 10)
       .map((s) => `${s.name} (${s.pct}%)`)
       .join(", ");
 
-    const topPerformers = studentStats
+    const topPerformers = [...studentStats]
       .sort((a, b) => b.pct - a.pct)
       .slice(0, 5)
       .map((s) => `${s.name} (${s.pct}%)`)
       .join(", ");
 
+    const overallPct = studentStats.length > 0
+      ? Math.round(studentStats.reduce((sum, s) => sum + s.pct, 0) / studentStats.length)
+      : 0;
+
     // Timetable
     let timetableInfo = "Not configured";
     try {
-      const tt      = timetableEngine.getTodaySchedule();
-      const current = timetableEngine.getCurrentPeriod();
-      const next    = timetableEngine.getNextPeriod();
-      timetableInfo = `Today (${todayName}): ${JSON.stringify(tt)}. Current period: ${JSON.stringify(current)}. Next period: ${JSON.stringify(next)}`;
+      const tt      = timetableEngine.getTodaySchedule?.() ?? [];
+      const current = timetableEngine.getCurrentPeriod?.();
+      const next    = timetableEngine.getNextPeriod?.();
+      if (tt.length > 0) {
+        timetableInfo = `Today (${todayName}): ${tt.map((p: any) => `${p.startTime} ${p.subjectName}`).join(", ")}`;
+        if (current) timetableInfo += `. Current: ${current.subjectName} (${current.startTime}-${current.endTime})`;
+        if (next)    timetableInfo += `. Next: ${next.subjectName} at ${next.startTime}`;
+      }
     } catch {}
 
+    // Recent attendance history (last 7 days)
+    const recentDates = Object.keys(records).sort().slice(-7);
+    const recentSummary = recentDates.map((date) => {
+      const rec     = records[date] ?? {};
+      const present = students.filter((s: any) => rec[s.id] === "present").length;
+      return `${date}: ${present}/${students.length} present`;
+    }).join(", ");
+
     return `
-=== AttendX App Context ===
-Current date: ${format(new Date(), "EEEE, MMMM d, yyyy")}
-Current time: ${format(new Date(), "hh:mm a")}
+=== AttendX Live Data ===
+Date: ${format(new Date(), "EEEE, MMMM d, yyyy")}
+Time: ${format(new Date(), "hh:mm a")}
 
-=== User / Class Info ===
-Name: ${user.name || "Unknown"}
-College: ${setupData.collegeName || "Unknown"}
-Department: ${setupData.department || "Unknown"}
-Class: ${setupData.className || "Unknown"}
-Semester: ${setupData.semester || "Unknown"}
-Tutor: ${setupData.tutorName || "Unknown"}
+=== Class Info ===
+Teacher/CR Name: ${user.name ?? "Unknown"}
+College: ${setupData.collegeName ?? "Unknown"}
+Department: ${setupData.department ?? "Unknown"}
+Branch: ${setupData.branch ?? "Unknown"}
+Class: ${setupData.className ?? "Unknown"}
+Semester: ${setupData.semester ?? "Unknown"}
+Section: ${setupData.section ?? "Unknown"}
+Tutor: ${setupData.tutorName ?? "Unknown"} ${setupData.tutorPhone ? `(${setupData.tutorPhone})` : ""}
 
-=== Student Summary ===
+=== Today's Attendance ===
 Total students: ${students.length}
 Present today: ${presentToday}
 Absent today: ${absentToday}
-Today's absentees: ${absenteeNames || "None"}
+Not marked: ${students.length - presentToday - absentToday}
+Attendance rate today: ${students.length > 0 ? Math.round((presentToday / students.length) * 100) : 0}%
+Present students: ${presentNames || "None marked yet"}
+Absent students: ${absenteeNames || "None"}
 
-=== Attendance Health ===
-Students below 75% attendance: ${lowAttendance || "None"}
-Top 5 performers: ${topPerformers || "No data"}
+=== Overall Statistics ===
+Overall class attendance average: ${overallPct}%
+Students below 75% (at risk): ${lowAttendance || "None — all doing well!"}
+Top 5 performers: ${topPerformers || "No data yet"}
+
+=== Recent History (last 7 days) ===
+${recentSummary || "No history yet"}
 
 === Timetable ===
 ${timetableInfo}
 
-=== Navigation Paths ===
+=== App Navigation ===
 Dashboard: /app
 Mark Attendance: /app/mark
-Students: /app/students
+Students List: /app/students
 Timetable: /app/timetable
-Profile: /app/profile
+Profile/Settings: /app/profile
 Analytics: /app/analytics
 Faculty: /app/faculty
     `.trim();
   } catch {
-    return "App context unavailable.";
+    return "App context temporarily unavailable.";
   }
 }
 
-// ─── Parse navigation actions from Claude response ───────────────────────────
+// ─── Parse navigation actions from AI response ────────────────────────────────
 
-function parseActions(text: string): { label: string; path: string }[] {
+function parseActions(userText: string, botText: string): { label: string; path: string }[] {
+  const combined = (userText + " " + botText).toLowerCase();
   const actions: { label: string; path: string }[] = [];
+
   const navMap: [RegExp, string, string][] = [
-    [/mark.{0,20}attendance|attendance.{0,20}page/i, "Mark Attendance", "/app/mark"],
-    [/student.{0,20}list|view.{0,20}student/i,       "View Students",   "/app/students"],
-    [/timetable|schedule/i,                           "Timetable",       "/app/timetable"],
-    [/analytics|report|chart/i,                       "Analytics",       "/app/analytics"],
-    [/dashboard|home/i,                               "Dashboard",       "/app"],
-    [/profile|settings/i,                             "Profile",         "/app/profile"],
-    [/faculty/i,                                      "Faculty",         "/app/faculty"],
+    [/mark.{0,25}attendance|attendance.{0,20}page|mark page/i, "Mark Attendance", "/app/mark"],
+    [/student.{0,20}list|view.{0,20}student|students page/i,  "View Students",   "/app/students"],
+    [/timetable|schedule|class timing/i,                       "Timetable",       "/app/timetable"],
+    [/analytics|report|chart|statistics/i,                     "Analytics",       "/app/analytics"],
+    [/dashboard|home page/i,                                   "Dashboard",       "/app"],
+    [/profile|settings|account/i,                              "Profile",         "/app/profile"],
+    [/faculty/i,                                               "Faculty",         "/app/faculty"],
   ];
+
   for (const [regex, label, path] of navMap) {
-    if (regex.test(text) && !actions.find((a) => a.path === path)) {
+    if (regex.test(combined) && !actions.find((a) => a.path === path)) {
       actions.push({ label, path });
     }
   }
-  return actions.slice(0, 3);
+
+  return actions.slice(0, 2);
 }
 
-// ─── Call Claude API ──────────────────────────────────────────────────────────
+// ─── Call Anthropic API ───────────────────────────────────────────────────────
 
-async function askClaude(
+async function askNova(
   userMessage: string,
   history: Message[]
-): Promise<{ text: string; actions: { label: string; path: string }[] }> {
+): Promise<{ text: string; rawActions: { label: string; path: string }[] }> {
 
   const appContext = buildAppContext();
 
-  const systemPrompt = `You are Nova, an intelligent AI assistant built into AttendX — a classroom attendance management app for class representatives.
+  const systemPrompt = `You are Nova, a smart AI assistant built into AttendX — an attendance management app for class representatives.
 
+LIVE APP DATA:
 ${appContext}
 
-YOUR PERSONALITY:
-- Helpful, friendly, concise
-- Use emojis naturally but sparingly
-- Give direct answers with numbers when available
-- Suggest navigation actions when relevant
-- If asked about something outside AttendX, briefly answer but stay focused on the app
+YOUR ROLE:
+- Answer questions about attendance, students, timetable, and class management
+- Use the live data above to give accurate, specific answers
+- Be conversational, friendly, and concise (under 120 words unless a detailed report is needed)
+- Use emojis naturally
+- Bold important numbers/names using **text**
+- If asked something outside attendance/class management, briefly answer then offer to help with the app
 
-YOUR CAPABILITIES:
-- Answer questions about today's attendance, absentees, present count
-- Identify students with low attendance (below 75%)
-- Show top performers
-- Provide timetable info (current period, next class)
-- Help navigate to different sections of the app
-- Give attendance insights and trends
-- Answer general questions naturally
+IMPORTANT:
+- Always use the actual numbers from the live data — never say "I don't know" if the data is above
+- If today's attendance hasn't been marked yet, say so clearly
+- Suggest navigation when relevant (e.g., "Go to Mark Attendance")
+- You understand Tamil, Hindi, English and any language the user writes in`;
 
-RESPONSE STYLE:
-- Keep responses under 150 words unless a detailed report is needed
-- Use bullet points for lists
-- Bold important numbers or names using **text**
-- Always be accurate — use the app context data provided above`;
-
-  // Build conversation history for Claude
-  const claudeMessages = history
-    .slice(-8) // last 8 messages for context
-    .map((m) => ({
+  // Build message history for context
+  const claudeMessages = [
+    ...history.slice(-6).map((m) => ({
       role: m.role === "user" ? "user" as const : "assistant" as const,
       content: m.text,
-    }));
+    })),
+    { role: "user" as const, content: userMessage },
+  ];
 
-  claudeMessages.push({ role: "user", content: userMessage });
+  const response = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: "claude-sonnet-4-6",
+      max_tokens: 1000,
+      system: systemPrompt,
+      messages: claudeMessages,
+    }),
+  });
 
-  try {
-    const response = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "claude-sonnet-4-6",
-        max_tokens: 1000,
-        system: systemPrompt,
-        messages: claudeMessages,
-      }),
-    });
-
-    const data = await response.json();
-    const text = data.content
-      ?.map((c: any) => (c.type === "text" ? c.text : ""))
-      .join("") ?? "Sorry, I couldn't process that. Please try again.";
-
-    const actions = parseActions(userMessage + " " + text);
-    return { text, actions };
-
-  } catch (err) {
-    console.error("Claude API error:", err);
-    return {
-      text: "⚠️ I'm having trouble connecting right now. Please check your internet connection and try again.",
-      actions: [],
-    };
+  if (!response.ok) {
+    const err = await response.text();
+    console.error("API error:", err);
+    throw new Error(`API returned ${response.status}`);
   }
+
+  const data = await response.json();
+  const text = data.content
+    ?.filter((c: any) => c.type === "text")
+    .map((c: any) => c.text)
+    .join("") ?? "Sorry, I couldn't process that.";
+
+  const rawActions = parseActions(userMessage, text);
+  return { text, rawActions };
 }
 
-// ─── Main Component ───────────────────────────────────────────────────────────
+// ─── Render markdown bold ─────────────────────────────────────────────────────
+
+function RenderText({ text }: { text: string }) {
+  const lines = text.split("\n");
+  return (
+    <>
+      {lines.map((line, li) => {
+        const parts = line.split(/(\*\*[^*]+\*\*)/g);
+        return (
+          <span key={li}>
+            {parts.map((part, pi) =>
+              part.startsWith("**") && part.endsWith("**")
+                ? <strong key={pi} className="font-semibold text-white">{part.slice(2, -2)}</strong>
+                : <span key={pi}>{part}</span>
+            )}
+            {li < lines.length - 1 && <br />}
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
+// ─── Main AIChatbot Component ─────────────────────────────────────────────────
 
 export function AIChatbot() {
   const navigate = useNavigate();
-  const [open, setOpen]       = useState(false);
+  const [open, setOpen]         = useState(false);
   const [messages, setMessages] = useState<Message[]>([
     {
       id: "welcome",
       role: "bot",
-      text: "Hi! I'm **Nova**, your AI attendance assistant ✨\n\nI understand natural language — just ask me anything about your class, attendance, students, or timetable!",
+      text: "Hi! I'm **Nova** ✨, your AI attendance assistant.\n\nI have access to your live class data — just ask me anything naturally!\n\nTry: \"Who was absent today?\", \"Show low attendance students\", or \"What's my next class?\"",
       timestamp: new Date(),
-      insights: ["💡 Try: \"Who was absent today?\", \"Which students need attention?\", or \"What's my next class?\""],
     },
   ]);
   const [input, setInput]   = useState("");
   const [typing, setTyping] = useState(false);
-  const bottomRef  = useRef<HTMLDivElement>(null);
-  const inputRef   = useRef<HTMLInputElement>(null);
+  const messagesRef = useRef<Message[]>([]);
+  const bottomRef   = useRef<HTMLDivElement>(null);
+  const inputRef    = useRef<HTMLInputElement>(null);
+
+  // Keep ref in sync with state for use inside callbacks
+  useEffect(() => { messagesRef.current = messages; }, [messages]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -256,49 +308,81 @@ export function AIChatbot() {
     sounds.playClick();
     haptics.light();
 
-    // Add user message
-    const userMsg: Message = {
-      id: Math.random().toString(36).slice(2),
-      role: "user",
-      text: text.trim(),
-      timestamp: new Date(),
-    };
-    setMessages((prev) => [...prev, userMsg]);
+    // Snapshot history BEFORE adding new message
+    const historySnapshot = [...messagesRef.current];
+
+    // Add user message immediately
+    setMessages((prev) => [
+      ...prev,
+      {
+        id:        Math.random().toString(36).slice(2),
+        role:      "user",
+        text:      text.trim(),
+        timestamp: new Date(),
+      },
+    ]);
     setInput("");
     setTyping(true);
 
     try {
-      // Get current messages for history context
-      const currentMessages = await new Promise<Message[]>((resolve) => {
-        setMessages((prev) => { resolve(prev); return prev; });
-      });
-
-      const { text: botText, actions: rawActions } = await askClaude(
-        text.trim(),
-        currentMessages
-      );
+      const { text: botText, rawActions } = await askNova(text.trim(), historySnapshot);
 
       const actions = rawActions.map((a) => ({
         label: a.label,
-        fn: () => navigate(a.path),
+        fn:    () => { navigate(a.path); sounds.playClick(); },
       }));
 
       setTyping(false);
       addMessage({ role: "bot", text: botText, actions });
 
-      // Auto navigate if high-confidence single action
+      // Auto navigate for explicit "go to X" commands
       if (
         rawActions.length === 1 &&
-        /^(go to|navigate to|open|show me the)\s/i.test(text.trim())
+        /^(go to|open|navigate to|take me to)\s/i.test(text.trim())
       ) {
-        setTimeout(() => navigate(rawActions[0].path), 1000);
+        setTimeout(() => navigate(rawActions[0].path), 1200);
       }
-    } catch {
+
+    } catch (err) {
+      console.error("Nova error:", err);
       setTyping(false);
+
+      // Fallback: use local data to give basic answers when API fails
+      const q        = text.toLowerCase();
+      const students = storage.getStudents();
+      const records  = JSON.parse(localStorage.getItem("attendanceRecords") ?? "{}");
+      const today    = format(new Date(), "yyyy-MM-dd");
+      const rec      = records[today] ?? {};
+
+      let fallback = "";
+      if (q.includes("absent")) {
+        const absentees = students
+          .filter((s: any) => rec[s.id] === "absent")
+          .map((s: any) => s.name);
+        fallback = absentees.length > 0
+          ? `📋 Absentees today (${absentees.length}):\n${absentees.join(", ")}`
+          : "✅ No absentees marked today — or attendance hasn't been taken yet.";
+      } else if (q.includes("present")) {
+        const count = students.filter((s: any) => rec[s.id] === "present").length;
+        fallback = `✅ ${count} students are present today out of ${students.length} total.`;
+      } else if (q.includes("low")) {
+        const low = students.filter((s: any) => {
+          const allDays = Object.values(records) as Record<string, string>[];
+          const total   = allDays.filter((d) => d[s.id] !== undefined).length;
+          const present = allDays.filter((d) => d[s.id] === "present").length;
+          return total > 0 && (present / total) * 100 < 75;
+        }).map((s: any) => s.name);
+        fallback = low.length > 0
+          ? `⚠️ Students below 75%:\n${low.join(", ")}`
+          : "✅ All students have attendance above 75%.";
+      } else {
+        fallback = "⚠️ I'm having trouble reaching the AI server right now.\n\nHere's what I can tell you locally:\n• Total students: " + students.length + "\n• Present today: " + students.filter((s: any) => rec[s.id] === "present").length;
+      }
+
       addMessage({
         role: "bot",
-        text: "⚠️ Something went wrong. Please try again.",
-        actions: [],
+        text: fallback,
+        insights: ["💡 AI server unreachable — showing local data instead"],
       });
     }
   }, [typing, navigate, addMessage]);
@@ -310,22 +394,12 @@ export function AIChatbot() {
 
   const clearChat = () => {
     setMessages([{
-      id: "welcome",
-      role: "bot",
-      text: "Chat cleared! Ask me anything about your class attendance 😊",
+      id:        "welcome",
+      role:      "bot",
+      text:      "Chat cleared! 😊 What would you like to know?",
       timestamp: new Date(),
     }]);
     haptics.light();
-  };
-
-  // Render bold markdown **text** in messages
-  const renderText = (text: string) => {
-    const parts = text.split(/(\*\*[^*]+\*\*)/g);
-    return parts.map((part, i) =>
-      part.startsWith("**") && part.endsWith("**")
-        ? <strong key={i} className="font-semibold text-white">{part.slice(2, -2)}</strong>
-        : <span key={i}>{part}</span>
-    );
   };
 
   return (
@@ -387,13 +461,16 @@ export function AIChatbot() {
                         transition={{ duration: 2, repeat: Infinity }}
                         className="w-1.5 h-1.5 bg-green-400 rounded-full"
                       />
-                      <p className="text-green-400 text-xs">Powered by Claude</p>
+                      <p className="text-green-400 text-xs">
+                        {typing ? "Thinking…" : "Powered by Claude"}
+                      </p>
                     </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <motion.button whileTap={{ scale: 0.9 }} onClick={clearChat}
-                    className="glass p-2 rounded-lg text-white/50 hover:text-white transition-colors">
+                    className="glass p-2 rounded-lg text-white/50 hover:text-white transition-colors"
+                    title="Clear chat">
                     <AnimatedIcon icon={Trash2} size={14} anim="shake" />
                   </motion.button>
                   <motion.button whileTap={{ scale: 0.9 }}
@@ -408,24 +485,30 @@ export function AIChatbot() {
               <div className="flex-1 overflow-y-auto p-4 space-y-4 scrollbar-hide min-h-0"
                 style={{ overscrollBehavior: "contain" }}>
                 {messages.map((msg) => (
-                  <motion.div key={msg.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
+                  <motion.div key={msg.id}
+                    initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
                     className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"} gap-2`}>
+
                     {msg.role === "bot" && (
                       <div className="w-7 h-7 bg-gradient-to-br from-purple-500 to-pink-500 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
                         <Bot size={12} className="text-white" />
                       </div>
                     )}
-                    <div className={`max-w-[78%] ${msg.role === "user" ? "items-end" : "items-start"} flex flex-col gap-1`}>
-                      <div className={`px-3 py-2.5 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap ${
+
+                    <div className={`max-w-[78%] flex flex-col gap-1 ${msg.role === "user" ? "items-end" : "items-start"}`}>
+                      <div className={`px-3 py-2.5 rounded-2xl text-sm leading-relaxed ${
                         msg.role === "user"
                           ? "bg-gradient-to-br from-purple-600 to-pink-600 text-white rounded-br-sm"
                           : "bg-white/10 text-white rounded-bl-sm"
                       }`}>
-                        {msg.role === "bot" ? renderText(msg.text) : msg.text}
+                        {msg.role === "bot"
+                          ? <RenderText text={msg.text} />
+                          : msg.text
+                        }
                       </div>
 
                       {msg.insights && msg.insights.length > 0 && (
-                        <div className="mt-2 space-y-1">
+                        <div className="mt-1 space-y-1">
                           {msg.insights.map((insight, i) => (
                             <div key={i} className="flex items-start gap-1.5 px-2 py-1.5 bg-blue-500/10 border border-blue-500/20 rounded-lg">
                               <AnimatedIcon icon={Lightbulb} size={12} iconCls="text-blue-400 mt-0.5 flex-shrink-0" anim="pulse" />
@@ -449,7 +532,7 @@ export function AIChatbot() {
                       )}
 
                       <p className="text-white/30 text-[10px] px-1">
-                        {format(msg.timestamp, "HH:mm")}
+                        {format(msg.timestamp, "hh:mm a")}
                       </p>
                     </div>
                   </motion.div>
@@ -473,10 +556,10 @@ export function AIChatbot() {
                 <div ref={bottomRef} />
               </div>
 
-              {/* Suggested prompts */}
+              {/* Suggested prompts — show only at start */}
               {messages.length <= 2 && (
                 <div className="px-4 pb-2 flex-shrink-0">
-                  <p className="text-white/30 text-xs mb-2">Suggestions</p>
+                  <p className="text-white/30 text-xs mb-2">Try asking…</p>
                   <div className="flex flex-wrap gap-1.5">
                     {SUGGESTED_PROMPTS.slice(0, 4).map((prompt) => (
                       <motion.button key={prompt} whileTap={{ scale: 0.95 }}
@@ -495,7 +578,7 @@ export function AIChatbot() {
                   { icon: Users,         label: "Absent",  cmd: "Who was absent today?" },
                   { icon: AlertTriangle, label: "Low %",   cmd: "Which students have low attendance?" },
                   { icon: Clock,         label: "Next",    cmd: "What is my next class?" },
-                  { icon: BarChart3,     label: "Report",  cmd: "Give me an attendance summary for today" },
+                  { icon: BarChart3,     label: "Report",  cmd: "Give me today's attendance summary" },
                 ].map(({ icon: Icon, label, cmd }) => (
                   <motion.button key={label} whileTap={{ scale: 0.9 }}
                     onClick={() => sendMessage(cmd)}
@@ -507,11 +590,16 @@ export function AIChatbot() {
               </div>
 
               {/* Input */}
-              <form onSubmit={handleSubmit} className="p-3 border-t border-white/10 flex gap-2 flex-shrink-0">
-                <input ref={inputRef} type="text" value={input}
+              <form onSubmit={handleSubmit}
+                className="p-3 border-t border-white/10 flex gap-2 flex-shrink-0">
+                <input
+                  ref={inputRef}
+                  type="text"
+                  value={input}
                   onChange={(e) => setInput(e.target.value)}
-                  placeholder="Ask Nova anything..."
+                  placeholder="Ask Nova anything…"
                   className="flex-1 px-4 py-2.5 glass rounded-xl text-white text-sm placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-purple-400/50 transition-all"
+                  disabled={typing}
                 />
                 <motion.button whileTap={{ scale: 0.9 }} type="submit"
                   disabled={!input.trim() || typing}
@@ -519,6 +607,7 @@ export function AIChatbot() {
                   <AnimatedIcon icon={Send} size={16} iconCls="text-white" anim="bounce" />
                 </motion.button>
               </form>
+
             </div>
           </motion.div>
         )}
