@@ -339,9 +339,10 @@ export function Home() {
 
       {/* Today's Schedule */}
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.15 }}
+        initial={{ opacity: 0, y: 20, filter: "blur(6px)" }}
+        whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+        viewport={{ once: true, margin: "-40px" }}
+        transition={{ duration: 0.55, ease: [0.25, 0.46, 0.45, 0.94] }}
         className="glass-strong rounded-2xl p-6"
       >
         <div className="flex items-center justify-between mb-4">
@@ -401,9 +402,10 @@ export function Home() {
 
       {/* Live Counters */}
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.1 }}
+        initial={{ opacity: 0, y: 20, filter: "blur(6px)" }}
+        whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+        viewport={{ once: true, margin: "-40px" }}
+        transition={{ duration: 0.5, ease: [0.25, 0.46, 0.45, 0.94] }}
         className="grid grid-cols-2 gap-3"
       >
         <LiveAttendanceCounter />
@@ -423,8 +425,10 @@ export function Home() {
 
       {/* Live Status Card */}
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ opacity: 0, y: 20, filter: "blur(6px)" }}
+        whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+        viewport={{ once: true, margin: "-40px" }}
+        transition={{ duration: 0.5, ease: [0.25, 0.46, 0.45, 0.94] }}
         onClick={() => currentClass.status === "ongoing" && setShowClassDetails(true)}
         className={`glass-strong rounded-2xl p-6 transition-all ${currentClass.status === "ongoing" ? "cursor-pointer hover:bg-white/10" : ""}`}
       >
@@ -470,7 +474,12 @@ export function Home() {
       </motion.div>
 
       {/* Attendance Summary */}
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
+      <motion.div
+        initial={{ opacity: 0, y: 20, filter: "blur(6px)" }}
+        whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+        viewport={{ once: true, margin: "-40px" }}
+        transition={{ duration: 0.5, ease: [0.25, 0.46, 0.45, 0.94] }}
+      >
         <h3 className="text-lg font-semibold text-white mb-3">Today&apos;s Summary</h3>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <StatCard icon={Users} label="Total Students" value={totalStudents} color="bg-blue-500" delay={0} />
@@ -514,9 +523,10 @@ export function Home() {
       {/* Today's Attendance Distribution — Donut Chart */}
       {todayRecords.length > 0 && (
         <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.15 }}
+          initial={{ opacity: 0, y: 16, filter: "blur(6px)" }}
+          whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+          viewport={{ once: true, margin: "-40px" }}
+          transition={{ duration: 0.55, ease: [0.25, 0.46, 0.45, 0.94] }}
           className="glass-strong rounded-2xl p-6"
         >
           <h3 className="text-lg font-semibold text-white mb-4">Today&apos;s Distribution</h3>
@@ -557,9 +567,10 @@ export function Home() {
 
       {/* Charts */}
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.2 }}
+        initial={{ opacity: 0, y: 20, filter: "blur(6px)" }}
+        whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+        viewport={{ once: true, margin: "-40px" }}
+        transition={{ duration: 0.55, ease: [0.25, 0.46, 0.45, 0.94] }}
         className="grid md:grid-cols-2 gap-4"
       >
         <div className="glass-strong rounded-2xl p-6">
@@ -600,7 +611,12 @@ export function Home() {
       </motion.div>
 
       {/* Quick Actions */}
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}>
+      <motion.div
+        initial={{ opacity: 0, y: 20, filter: "blur(6px)" }}
+        whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+        viewport={{ once: true, margin: "-40px" }}
+        transition={{ duration: 0.5, ease: [0.25, 0.46, 0.45, 0.94] }}
+      >
         <h3 className="text-lg font-semibold text-white mb-3">Quick Actions</h3>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <QuickActionButton icon={CheckCircle} label="Mark Attendance" href="/app/mark" />
@@ -613,9 +629,10 @@ export function Home() {
       {/* AI Insights */}
       {insights.length > 0 && (
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.5 }}
+          initial={{ opacity: 0, y: 20, filter: "blur(6px)" }}
+          whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+          viewport={{ once: true, margin: "-40px" }}
+          transition={{ duration: 0.55, ease: [0.25, 0.46, 0.45, 0.94] }}
           className="glass-strong rounded-2xl p-6 border-2 border-purple-500/30"
         >
           <div className="flex items-center gap-2 mb-4">
@@ -641,9 +658,10 @@ export function Home() {
       {/* Low Attendance Alert (real data) */}
       {realLowStudents.length > 0 && (
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.4 }}
+          initial={{ opacity: 0, y: 20, filter: "blur(6px)" }}
+          whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+          viewport={{ once: true, margin: "-40px" }}
+          transition={{ duration: 0.55, ease: [0.25, 0.46, 0.45, 0.94] }}
           className="glass-strong rounded-2xl p-5 border border-yellow-500/30"
         >
           <div className="flex items-center justify-between mb-4">
@@ -684,9 +702,10 @@ export function Home() {
 
       {/* Recent Activity */}
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.6 }}
+        initial={{ opacity: 0, y: 20, filter: "blur(6px)" }}
+        whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+        viewport={{ once: true, margin: "-40px" }}
+        transition={{ duration: 0.55, ease: [0.25, 0.46, 0.45, 0.94] }}
         className="glass-strong rounded-2xl p-6"
       >
         <h3 className="text-lg font-semibold text-white mb-4">Recent Activity</h3>
