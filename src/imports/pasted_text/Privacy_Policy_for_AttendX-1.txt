@@ -1,0 +1,201 @@
+Privacy Policy for AttendX
+
+Effective Date: July 8, 2026
+Last Updated: July 8, 2026
+
+Privacy Policy
+
+Welcome to AttendX. Your privacy is important to us. This Privacy Policy explains how AttendX collects, stores, and protects your information when you use our application.
+
+By using AttendX, you agree to the practices described in this Privacy Policy.
+
+1. About AttendX
+
+AttendX is an attendance management application designed primarily for:
+
+Class Representatives
+Faculty
+Students
+Educational Institutions
+
+Its purpose is to simplify attendance recording, management, analytics, and reporting.
+
+2. Information We Collect
+
+AttendX may store the following information locally or through authorized cloud services.
+
+User Information
+Full Name
+Email Address
+Profile Photo (optional)
+College/Class Information
+Department
+Semester
+Roll Number
+Registration Number
+Student Information
+Student Name
+Roll Number
+Register Number
+Attendance Records
+Contact Information (if entered)
+Profile Photos (optional)
+Security Information
+Account Password (encrypted)
+PIN (encrypted)
+Pattern Lock (encrypted)
+Security Question
+Security Answer (encrypted)
+3. Device Information
+
+AttendX may access:
+
+Device type
+Operating System
+Browser information
+Screen resolution
+Theme preference
+Network status (Online/Offline)
+
+This information is used only to improve application performance and compatibility.
+
+4. Data Storage
+
+AttendX stores data securely.
+
+Depending on your configuration, data may be stored using:
+
+Local Storage
+IndexedDB
+Secure Browser Storage
+Future Cloud Sync Services (if enabled)
+
+Passwords, PINs, and sensitive credentials are never stored in plain text.
+
+5. Offline Support
+
+AttendX supports offline functionality.
+
+When offline:
+
+Attendance can still be recorded.
+Data remains stored securely on your device.
+Automatic synchronization occurs once an internet connection is available.
+6. Analytics
+
+AttendX may generate attendance analytics such as:
+
+Attendance Percentage
+Daily Attendance
+Weekly Attendance
+Monthly Reports
+Faculty-wise Statistics
+Attendance Distribution
+
+These analytics are generated from attendance records and are not shared with third parties.
+
+7. Permissions
+
+AttendX may request permission to access:
+
+Camera (QR Code Scanner)
+Storage (Import/Export)
+Notifications
+Network Status
+Device Orientation (Gyroscope effects)
+
+Permissions are only used for their intended functionality.
+
+8. Security
+
+We use multiple security measures, including:
+
+Password Encryption
+PIN Protection
+Pattern Lock
+Auto Logout
+Session Timeout
+Authentication Verification
+
+These features help protect your account from unauthorized access.
+
+9. Data Sharing
+
+AttendX does not sell, rent, or trade your personal information.
+
+Your information is never shared with third parties unless:
+
+Required by law
+You explicitly authorize it
+It is necessary to provide optional cloud services
+10. Your Rights
+
+You have the right to:
+
+View your data
+Edit your information
+Delete your account data
+Export attendance records
+Reset your credentials
+Clear locally stored data
+11. Children's Privacy
+
+AttendX is intended for educational use.
+
+We do not knowingly collect personal information from children without appropriate authorization from the educational institution or guardian where required.
+
+12. Data Retention
+
+Your data remains stored until:
+
+You delete it,
+You uninstall the application and clear its storage, or
+Your institution requests its removal (where applicable).
+13. Cookies and Local Storage
+
+AttendX may use browser storage technologies to:
+
+Keep you signed in
+Save preferences
+Store attendance data
+Improve performance
+Remember app settings
+
+No advertising or tracking cookies are used.
+
+14. Third-Party Services
+
+AttendX may integrate trusted third-party services for features such as:
+
+Authentication
+Cloud synchronization
+QR code processing
+AI-powered assistance
+Analytics visualization
+
+Each third-party service is subject to its own privacy policy.
+
+15. AI Assistant
+
+AttendX includes an AI Assistant to enhance the user experience.
+
+Information you submit to the AI Assistant is used only to process your requests and improve in-app functionality. Users should avoid sharing sensitive personal or confidential information in AI conversations.
+
+16. Changes to This Privacy Policy
+
+We may update this Privacy Policy from time to time to reflect improvements, new features, legal requirements, or security updates.
+
+The "Last Updated" date will always indicate the latest revision.
+
+17. Contact
+
+If you have any questions regarding this Privacy Policy, you may contact:
+
+Developer: Boobesh J
+Project: AttendX
+
+GitHub: https://github.com/boobesh3112
+
+18. Consent
+
+By creating an AttendX account or using the application, you acknowledge that you have read, understood, and agreed to this Privacy Policy.

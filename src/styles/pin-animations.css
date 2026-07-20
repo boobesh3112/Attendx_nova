@@ -1,0 +1,78 @@
+/* PIN Login Animations - Theme Compatible */
+
+/* GPU-accelerated animations */
+.pin-container {
+  will-change: transform;
+  transform: translateZ(0);
+}
+
+.pin-box {
+  will-change: transform, opacity, border-color;
+  transform: translateZ(0);
+}
+
+.keypad-button {
+  will-change: transform, opacity;
+  transform: translateZ(0);
+}
+
+/* Theme-specific enhancements */
+
+/* Light Theme */
+.light .pin-box {
+  --pin-glow-color: rgba(139, 92, 246, 0.3);
+  --pin-error-color: rgba(239, 68, 68, 0.5);
+  --pin-success-color: rgba(34, 197, 94, 0.5);
+}
+
+/* Dark Theme */
+.dark .pin-box {
+  --pin-glow-color: rgba(139, 92, 246, 0.4);
+  --pin-error-color: rgba(239, 68, 68, 0.6);
+  --pin-success-color: rgba(34, 197, 94, 0.6);
+}
+
+/* AMOLED Theme - Enhanced glow effects */
+.amoled .pin-box {
+  --pin-glow-color: rgba(139, 92, 246, 0.5);
+  --pin-error-color: rgba(239, 68, 68, 0.7);
+  --pin-success-color: rgba(34, 197, 94, 0.7);
+}
+
+/* Ripple effect optimization */
+@keyframes ripple {
+  from {
+    transform: scale(0);
+    opacity: 0.5;
+  }
+  to {
+    transform: scale(2);
+    opacity: 0;
+  }
+}
+
+.ripple-effect {
+  animation: ripple 0.4s ease-out;
+}
+
+/* Smooth transitions for all themes */
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* High FPS animations */
+@media (prefers-reduced-motion: no-preference) {
+  .pin-box,
+  .keypad-button {
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+}
+
+/* Disable animations for reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .pin-box,
+  .keypad-button {
+    transition: none !important;
+    animation: none !important;
+  }
+}
