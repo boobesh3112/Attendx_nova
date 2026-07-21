@@ -75,8 +75,9 @@ export function Live2DScene() {
           });
         };
 
-        await loadScript("https://cdn.jsdelivr.net/gh/dylanNew/live2d/webgl/Live2D/lib/live2d.min.js");
-        const { Live2DModel } = await import("pixi-live2d-display/cubism2");
+        // Cubism 3/4 Core — self-hosted, downloaded from Live2D's official SDK
+        await loadScript("/live2dcubismcore.min.js");
+        const { Live2DModel } = await import("pixi-live2d-display/cubism4");
 
         if (cancelled || !canvasRef.current || !containerRef.current) return;
 
