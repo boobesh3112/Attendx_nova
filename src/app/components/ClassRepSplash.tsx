@@ -54,7 +54,7 @@ export function ClassRepSplash({ onGetStarted }: ClassRepSplashProps) {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.5, duration: 0.8 }}
-          className="glass-strong rounded-3xl p-10 sm:p-12 shadow-2xl relative overflow-hidden"
+          className="glass-strong splash-card rounded-3xl p-10 sm:p-12 shadow-2xl relative overflow-hidden"
         >
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(255,255,255,0.2),_transparent_35%),radial-gradient(circle_at_bottom_right,_rgba(139,92,246,0.14),_transparent_20%)]" />
           <div className="pointer-events-none absolute inset-0 bg-white/5" />
