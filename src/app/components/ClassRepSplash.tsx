@@ -2,13 +2,15 @@
  * ClassRepSplash — Track 2
  *
  * The original ClassRep logo spinner (rotating circle, progress bar,
- * floating particles) preserved exactly, with one addition:
- * a "Get Started →" button that fades in after the animation settles.
- * The user must tap it to proceed — no auto-navigation.
+ * floating particles) preserved exactly, with two additions:
+ * 1. A "Get Started →" button that fades in after the animation settles.
+ *    The user must tap it to proceed — no auto-navigation.
+ * 2. A Live2D character scene rendered behind the card.
  */
 
 import { useState } from "react";
 import { motion } from "motion/react";
+import { Live2DScene } from "./Live2DScene";
 
 interface ClassRepSplashProps {
   onGetStarted: () => void;
@@ -18,7 +20,8 @@ export function ClassRepSplash({ onGetStarted }: ClassRepSplashProps) {
   const [btnVisible, setBtnVisible] = useState(false);
 
   return (
-    <div className="min-h-screen gradient-bg flex items-center justify-center overflow-hidden">
+    <div className="min-h-screen gradient-bg flex items-center justify-center overflow-hidden relative">
+      <Live2DScene />
       {/* ── Floating particles (original) ── */}
       {[...Array(20)].map((_, i) => (
         <motion.div
@@ -51,28 +54,32 @@ export function ClassRepSplash({ onGetStarted }: ClassRepSplashProps) {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.5, duration: 0.8 }}
-          className="glass-strong rounded-3xl p-12 shadow-2xl"
+          className="glass-strong rounded-3xl p-10 sm:p-12 shadow-2xl relative overflow-hidden"
         >
-          {/* Spinning icon */}
-          <motion.div
-            animate={{ scale: [1, 1.2, 1], rotate: [0, 360] }}
-            transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-            className="w-24 h-24 mx-auto mb-6 bg-white/20 rounded-full flex items-center justify-center"
-          >
-            <svg
-              className="w-12 h-12 text-white"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(255,255,255,0.2),_transparent_35%),radial-gradient(circle_at_bottom_right,_rgba(139,92,246,0.14),_transparent_20%)]" />
+          <div className="pointer-events-none absolute inset-0 bg-white/5" />
+          <div className="relative">
+            {/* Spinning icon */}
+            <motion.div
+              animate={{ scale: [1, 1.2, 1], rotate: [0, 360] }}
+              transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
+              className="w-24 h-24 mx-auto mb-6 bg-white/20 rounded-full flex items-center justify-center"
             >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-              />
-            </svg>
-          </motion.div>
+              <svg
+                className="w-12 h-12 text-white"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
+                />
+              </svg>
+            </motion.div>
+          </div>
 
           {/* Title */}
           <motion.h1
