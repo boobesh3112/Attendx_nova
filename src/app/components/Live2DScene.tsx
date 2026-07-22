@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PremiumToggle } from "./PremiumToggle";
 
 type Live2DModelInstance = any;
 
@@ -8,7 +9,7 @@ const LIVE2D_MODELS = [
     url: "/live2d-models/mao_pro/runtime/mao_pro.model3.json",
     desktopScale: 0.82,
     mobileScale: 0.68,
-    desktopX: 0.21,
+    desktopX: 0.17,
     mobileY: 0.98,
     mobileOffsetY: 0,
   },
@@ -27,10 +28,12 @@ export function Live2DScene() {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const layoutRef = useRef<(() => void) | null>(null);
-  const scaleRef = useRef([9, 65]);
+  const scaleRef = useRef([11, 65]);
   const [selectedIndex] = useState(() => Math.floor(Math.random() * LIVE2D_MODELS.length));
-  const [scales, setScales] = useState([9, 65]);
+  const [scales, setScales] = useState([11, 65]);
   const [showScaleControls, setShowScaleControls] = useState(false);
+  const [live2dEnabled, setLive2dEnabled] = useState(false);
+  const live2dEnabledRef = useRef(false);
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
@@ -51,6 +54,12 @@ export function Live2DScene() {
       next[index] = value;
       return next;
     });
+    requestAnimationFrame(() => layoutRef.current?.());
+  };
+
+  const updateLive2dEnabled = (enabled: boolean) => {
+    live2dEnabledRef.current = enabled;
+    setLive2dEnabled(enabled);
     requestAnimationFrame(() => layoutRef.current?.());
   };
 
@@ -115,7 +124,7 @@ export function Live2DScene() {
         if (!model) return;
 
         if (isDesktop) {
-          model.visible = true;
+          model.visible = live2dEnabledRef.current;
           model.alpha = 0.72;
           model.x = width * config.desktopX;
           model.y = height * 0.96;
@@ -123,8 +132,8 @@ export function Live2DScene() {
           model.scale.set(scale * Math.sign(scaleRef.current[index] || 1), scale);
         } else {
           const isSelected = index === selectedIndex;
-          model.visible = isSelected;
-          model.alpha = isSelected ? 0.58 : 0;
+          model.visible = live2dEnabledRef.current && isSelected;
+          model.alpha = isSelected && live2dEnabledRef.current ? 0.58 : 0;
           if (isSelected) {
             model.x = width * 0.5;
             model.y = height * config.mobileY + config.mobileOffsetY;
@@ -249,6 +258,15 @@ export function Live2DScene() {
         className="absolute inset-0 w-full h-full"
         style={{ touchAction: "none" }}
       />
+      <div className="absolute right-4 top-4 z-30 rounded-xl border border-white/15 bg-black/25 px-3 py-2 shadow-lg backdrop-blur-md sm:right-6 sm:top-6">
+        <PremiumToggle
+          checked={live2dEnabled}
+          onChange={updateLive2dEnabled}
+          label="2D models"
+          sublabel={live2dEnabled ? "Visible" : "Hidden"}
+          size="sm"
+        />
+      </div>
       {showScaleControls && (
         <div className="absolute inset-x-3 bottom-4 z-20 flex items-end justify-between gap-3 pointer-events-none sm:inset-x-6 sm:bottom-6">
           {LIVE2D_MODELS.map((model, index) => {
