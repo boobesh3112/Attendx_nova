@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { motion } from "motion/react";
 import { BarChart3, Download, Share2, Calendar as CalendarIcon, TrendingUp, TrendingDown, X, Sun, CloudRain, Trophy } from "lucide-react";
 import { AnimatedIcon } from "../components/AnimatedIcon";
@@ -17,6 +17,53 @@ import autoTable from "jspdf-autotable";
 import { format, subDays, startOfWeek, endOfWeek, startOfMonth, endOfMonth, eachDayOfInterval } from "date-fns";
 
 type FilterType = "today" | "yesterday" | "week" | "month" | "all";
+
+// ─── Count-up animation ─────────────────────────────────────────────────────
+// Animates a number from its previous displayed value to a new target using
+// requestAnimationFrame with a cubic ease-out curve.
+function useCountUp(target: number, duration = 1000) {
+  const [val, setVal] = useState(target);
+  const fromRef = useRef(target);
+  const firstRun = useRef(true);
+
+  useEffect(() => {
+    // Skip animating on initial mount so cards don't count up from 0 on first paint.
+    if (firstRun.current) {
+      firstRun.current = false;
+      fromRef.current = target;
+      setVal(target);
+      return;
+    }
+
+    const from = fromRef.current;
+    let startTime: number | null = null;
+    let raf: number;
+
+    const step = (t: number) => {
+      if (startTime === null) startTime = t;
+      const p = Math.min(1, (t - startTime) / duration);
+      const eased = 1 - Math.pow(1 - p, 3);
+      setVal(from + (target - from) * eased);
+      if (p < 1) {
+        raf = requestAnimationFrame(step);
+      } else {
+        fromRef.current = target;
+      }
+    };
+
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [target, duration]);
+
+  return val;
+}
+
+// Renders a number that smoothly counts up/down whenever `value` changes
+// (e.g. switching the filter tab). Handles an optional suffix like "%".
+function AnimatedNumber({ value, decimals = 0, suffix = "" }: { value: number; decimals?: number; suffix?: string }) {
+  const v = useCountUp(value);
+  return <>{v.toFixed(decimals)}{suffix}</>;
+}
 
 export function Analytics() {
   const [filter, setFilter] = useState<FilterType>("week");
@@ -509,6 +556,12 @@ export function Analytics() {
         <h3 className="text-lg font-semibold text-white mb-4">Attendance Trend</h3>
         <ResponsiveContainer width="100%" height={250}>
           <LineChart data={chartData} key={`line-chart-${filter}`}>
+            <defs>
+              <linearGradient id="lineGlowGradient" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#10b981" stopOpacity={0.35} />
+                <stop offset="100%" stopColor="#10b981" stopOpacity={0} />
+              </linearGradient>
+            </defs>
             <CartesianGrid key="grid-line" strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" />
             <XAxis
               key="xaxis-line"
@@ -545,7 +598,10 @@ export function Analytics() {
               stroke="#10b981"
               strokeWidth={3}
               dot={{ fill: "#10b981", r: 5 }}
-              isAnimationActive={false}
+              activeDot={{ r: 7, style: { filter: "drop-shadow(0 0 6px #10b981)" } }}
+              isAnimationActive
+              animationDuration={1200}
+              animationEasing="ease-out"
             />
           </LineChart>
         </ResponsiveContainer>
@@ -590,8 +646,25 @@ export function Analytics() {
                 }
               }}
             />
-            <Bar key="bar-present" dataKey="present" fill="#10b981" radius={[8, 8, 0, 0]} isAnimationActive={false} />
-            <Bar key="bar-absent" dataKey="absent" fill="#ef4444" radius={[8, 8, 0, 0]} isAnimationActive={false} />
+            <Bar
+              key="bar-present"
+              dataKey="present"
+              fill="#10b981"
+              radius={[8, 8, 0, 0]}
+              isAnimationActive
+              animationDuration={900}
+              animationEasing="ease-out"
+            />
+            <Bar
+              key="bar-absent"
+              dataKey="absent"
+              fill="#ef4444"
+              radius={[8, 8, 0, 0]}
+              isAnimationActive
+              animationBegin={150}
+              animationDuration={900}
+              animationEasing="ease-out"
+            />
           </BarChart>
         </ResponsiveContainer>
       </motion.div>
@@ -624,7 +697,7 @@ export function Analytics() {
                   </div>
                 </div>
                 <div className="text-right">
-                  <p className="text-green-400 font-bold">{student.percentage}%</p>
+                  <p className="text-green-400 font-bold tabular-nums"><AnimatedNumber value={student.percentage} suffix="%" /></p>
                   <p className="text-white/60 text-xs">{student.present}/{student.total}</p>
                 </div>
               </motion.div>
@@ -659,7 +732,7 @@ export function Analytics() {
                   <p className="text-white/60 text-sm">{student.rollNo}</p>
                 </div>
                 <div className="text-right">
-                  <p className="text-red-400 font-bold">{student.percentage}%</p>
+                  <p className="text-red-400 font-bold tabular-nums"><AnimatedNumber value={student.percentage} suffix="%" /></p>
                   <p className="text-white/60 text-xs">{student.present}/{student.total}</p>
                 </div>
               </motion.div>
@@ -694,7 +767,7 @@ export function Analytics() {
                 <p className="text-green-400 text-xs font-semibold uppercase tracking-wide">Best Day</p>
               </div>
               <p className="text-white text-xl font-bold">{bestWorstDay.best.name}</p>
-              <p className="text-green-400 text-2xl font-black mt-1">{bestWorstDay.best.avg}%</p>
+              <p className="text-green-400 text-2xl font-black mt-1 tabular-nums"><AnimatedNumber value={bestWorstDay.best.avg} suffix="%" /></p>
               <p className="text-white/40 text-xs mt-1">{bestWorstDay.best.count} session{bestWorstDay.best.count !== 1 ? "s" : ""} avg</p>
               <TrendingUp size={32} className="absolute bottom-3 right-3 text-green-400/20" />
             </motion.div>
@@ -711,7 +784,7 @@ export function Analytics() {
                 <p className="text-red-400 text-xs font-semibold uppercase tracking-wide">Worst Day</p>
               </div>
               <p className="text-white text-xl font-bold">{bestWorstDay.worst.name}</p>
-              <p className="text-red-400 text-2xl font-black mt-1">{bestWorstDay.worst.avg}%</p>
+              <p className="text-red-400 text-2xl font-black mt-1 tabular-nums"><AnimatedNumber value={bestWorstDay.worst.avg} suffix="%" /></p>
               <p className="text-white/40 text-xs mt-1">{bestWorstDay.worst.count} session{bestWorstDay.worst.count !== 1 ? "s" : ""} avg</p>
               <TrendingDown size={32} className="absolute bottom-3 right-3 text-red-400/20" />
             </motion.div>
@@ -734,7 +807,7 @@ export function Analytics() {
             {radarMetrics.map(m => (
               <div key={m.label} className="flex items-center justify-between px-3 py-1.5 glass rounded-xl">
                 <span className="text-white/50 text-xs">{m.label}</span>
-                <span className="text-purple-300 text-xs font-bold">{m.value}%</span>
+                <span className="text-purple-300 text-xs font-bold tabular-nums"><AnimatedNumber value={m.value} suffix="%" /></span>
               </div>
             ))}
           </div>
@@ -844,15 +917,25 @@ function FacultyDonutSection() {
 }
 
 function StatCard({ label, value, color, icon: Icon }: any) {
+  // value can arrive as a number (e.g. 12) or a string with a suffix (e.g. "82%").
+  // Extract the numeric part so it can be animated, and preserve any trailing suffix.
+  const raw = typeof value === "number" ? String(value) : value;
+  const match = typeof raw === "string" ? raw.match(/^-?\d+(\.\d+)?/) : null;
+  const numeric = match ? parseFloat(match[0]) : null;
+  const suffix = match && typeof raw === "string" ? raw.slice(match[0].length) : "";
+
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.9 }}
       animate={{ opacity: 1, scale: 1 }}
+      whileHover={{ scale: 1.03 }}
       className="glass-strong rounded-2xl p-4"
     >
       <AnimatedIcon icon={Icon} size={20} iconCls={`${color} mb-2`} anim="breathe" />
       <p className="text-white/60 text-xs mb-1">{label}</p>
-      <p className={`text-2xl font-bold ${color}`}>{value}</p>
+      <p className={`text-2xl font-bold ${color} tabular-nums`}>
+        {numeric !== null ? <AnimatedNumber value={numeric} suffix={suffix} /> : value}
+      </p>
     </motion.div>
   );
 }
