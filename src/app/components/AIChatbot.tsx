@@ -16,6 +16,7 @@ import { timetableEngine } from "../utils/timetable";
 import { sounds } from "../utils/sounds";
 import { haptics } from "../utils/haptics";
 import { format } from "date-fns";
+import { analyzeIntent, generateResponse } from "../utils/ai/nlp";
 
 interface Message {
   id: string;
@@ -273,60 +274,47 @@ function localAnswer(userMessage: string): string {
     return `🏫 **Class Info**:\nCollege: ${setup.collegeName || "Not set"}\nDepartment: ${setup.department || "Not set"}\nClass: ${setup.className || "Not set"}\nSemester: ${setup.semester || "Not set"}\nTutor: ${setup.tutorName || "Not set"}`;
   }
 
+  // Fallback to nlp.ts Intent Analyzer
+  try {
+    const intent = analyzeIntent(userMessage);
+    const res = generateResponse(userMessage, intent);
+    if (res && res.text) {
+      return res.text;
+    }
+  } catch {}
+
   // Default
   return "";
 }
 
-// ─── Call Anthropic API via proxy ────────────────────────────────────────────
-// Uses the built-in fetch that works in this environment
+// ─── Call Gemini API via server endpoint ──────────────────────────────────────
 
 async function askNova(
   userMessage: string,
   history: Message[]
 ): Promise<{ text: string; rawActions: { label: string; path: string }[] }> {
+  const appContext = buildAppContext();
 
-  const appContext  = buildAppContext();
-  const systemPrompt = `You are Nova, a smart AI assistant built into AttendX — an attendance management app for class representatives in India.
-
-LIVE APP DATA (use these exact numbers in your answers):
-${appContext}
-
-INSTRUCTIONS:
-- Answer questions about attendance, students, timetable, and class management
-- Use the exact numbers from the live data above
-- Be conversational, friendly, concise (under 120 words unless a detailed report is needed)
-- Use emojis naturally. Bold important numbers using **text**
-- Understand Tamil, Hindi, English and any mix of languages
-- If today's attendance hasn't been marked, say so clearly
-- Suggest navigation to relevant pages when helpful`;
-
-  const claudeMessages = [
-    ...history.slice(-6).map((m) => ({
-      role:    m.role === "user" ? "user" as const : "assistant" as const,
-      content: m.text,
-    })),
-    { role: "user" as const, content: userMessage },
-  ];
-
-  const response = await fetch("https://api.anthropic.com/v1/messages", {
+  const response = await fetch("/api/gemini/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      model:      "claude-sonnet-4-6",
-      max_tokens: 1000,
-      system:     systemPrompt,
-      messages:   claudeMessages,
+      message: userMessage,
+      history: history.slice(-6).map((m) => ({
+        role: m.role,
+        text: m.text,
+      })),
+      appContext,
     }),
   });
 
-  if (!response.ok) throw new Error(`${response.status}`);
+  if (!response.ok) {
+    const errData = await response.json().catch(() => ({}));
+    throw new Error(errData.error || `Server error ${response.status}`);
+  }
 
   const data = await response.json();
-  const text = data.content
-    ?.filter((c: any) => c.type === "text")
-    .map((c: any) => c.text)
-    .join("") ?? "Sorry, I couldn't process that.";
-
+  const text = data.text || "Sorry, I couldn't process that response.";
   const rawActions = parseActions(userMessage, text);
   return { text, rawActions };
 }
@@ -419,15 +407,33 @@ export function AIChatbot({ hideFab = false }: { hideFab?: boolean } = {}) {
     setInput("");
     setTyping(true);
 
-    // ✅ STEP 1: Try local answer first (instant, no API needed)
+    const isOffline = typeof navigator !== "undefined" && !navigator.onLine;
     const local = localAnswer(text.trim());
 
+    // If offline, answer instantly using local NLP logic
+    if (isOffline) {
+      setTyping(false);
+      const answer = local || localAnswer("summary") || "Offline mode active: I can answer questions about absentees, present counts, low attendance, timetable, and student lists directly from your saved app data.";
+      const rawActions = parseActions(text.trim(), answer);
+      const actions = rawActions.map((a) => ({
+        label: a.label,
+        fn: () => { navigate(a.path); sounds.playClick(); },
+      }));
+      addMessage({
+        role: "bot",
+        text: answer,
+        actions,
+        insights: ["📡 Offline mode: Answering directly from app storage."],
+      });
+      return;
+    }
+
     try {
-      // ✅ STEP 2: Try Claude API
+      // Online: Call Gemini API via server endpoint /api/gemini/chat
       const { text: botText, rawActions } = await askNova(text.trim(), historySnapshot);
       const actions = rawActions.map((a) => ({
         label: a.label,
-        fn:    () => { navigate(a.path); sounds.playClick(); },
+        fn: () => { navigate(a.path); sounds.playClick(); },
       }));
       setTyping(false);
       addMessage({ role: "bot", text: botText, actions });
@@ -438,26 +444,23 @@ export function AIChatbot({ hideFab = false }: { hideFab?: boolean } = {}) {
       }
 
     } catch (err) {
-      // ✅ STEP 3: API failed → use local answer instead of error message
+      // Gemini API failed or unreachable -> seamless local fallback
       setTyping(false);
-      console.warn("Claude API unavailable, using local fallback:", err);
+      console.warn("Gemini API call failed, falling back to local NLP engine:", err);
 
       if (local) {
-        // We have a local answer — use it silently, no error shown
         const rawActions = parseActions(text.trim(), local);
         const actions = rawActions.map((a) => ({
           label: a.label,
-          fn:    () => { navigate(a.path); sounds.playClick(); },
+          fn: () => { navigate(a.path); sounds.playClick(); },
         }));
         addMessage({ role: "bot", text: local, actions });
       } else {
-        // No local answer either — show helpful message
+        const fallbackText = localAnswer("summary") || "Try asking: \"Who's absent today?\", \"Low attendance?\", or \"Today's summary\"";
         addMessage({
           role: "bot",
-          text: "🤔 I'm not sure about that one. Let me tell you what I know:\n\n" +
-            localAnswer("summary") ||
-            "Try asking: \"Who's absent today?\", \"Low attendance?\", or \"Today's summary\"",
-          insights: ["💡 AI features work best with internet connection"],
+          text: "I couldn't reach the online AI service right now. Here is what I can tell you from your app data:\n\n" + fallbackText,
+          insights: ["💡 Fixed answers for attendance, timetable, and students remain fully available offline."],
         });
       }
     }
