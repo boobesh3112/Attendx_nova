@@ -45,7 +45,7 @@ import { format } from "date-fns";
 import { Link } from "react-router";
 import { HolidayBanner } from "../components/HolidayBanner";
 import { holidayManager } from "../utils/holidays";
-import { useActivityLog, getActivityIcon, getActivityColor, getActivityLabel, getRelativeTime } from "../utils/activityLog";
+import { activityLog, useActivityLog, getActivityIcon, getActivityColor, getActivityLabel, getRelativeTime } from "../utils/activityLog";
 import { SecurityScoreWidget } from "../components/SecurityScoreWidget";
 import { DynamicThemeAmbient, useDynamicTheme } from "../components/DynamicThemeAmbient";
 import { BirthdayCelebrationWidget } from "../components/BirthdayCelebrationWidget";
@@ -190,27 +190,128 @@ export function Home() {
   const recentActivity = useActivityLog(8);
   const todayHoliday = holidayManager.getTodayHoliday();
 
-  // Calculate notification count — must match the actual IDs in NotificationCenterModal
+  // Generate real dynamic notifications based on actual application state
+  const generateRealNotifications = useCallback((studentsList: any[]) => {
+    const todayKey = format(new Date(), "yyyy-MM-dd");
+    const todayAttendance = storage.getAttendance(todayKey);
+    const todayRecords = Array.isArray(todayAttendance?.records) ? todayAttendance.records : [];
+    const isAttendanceMarkedToday = todayRecords.length > 0;
+
+    const allAttendanceData = storage.getAttendance() ?? {};
+    const lowAttStudents = studentsList.filter((s: any) => {
+      let p = 0, t = 0;
+      Object.values(allAttendanceData).forEach((d: any) => {
+        if (d?.records) {
+          const r = d.records.find((rec: any) => rec.studentId === s.id);
+          if (r) { t++; if (r.status === "present" || r.status === "onduty") p++; }
+        }
+      });
+      return t >= 3 && (p / t) < 0.75;
+    });
+
+    const notifList: any[] = [];
+
+    // 1. Real Attendance Status Today
+    if (isAttendanceMarkedToday) {
+      const presentCount = todayRecords.filter((r: any) => r.status === "present" || r.status === "onduty").length;
+      notifList.push({
+        id: `att-today-${todayKey}`,
+        icon: CheckCircle,
+        color: "text-emerald-400",
+        bg: "bg-emerald-500/10",
+        border: "border-emerald-500/20",
+        title: "Attendance Marked Today",
+        message: `Recorded for ${todayRecords.length} student${todayRecords.length > 1 ? "s" : ""} (${presentCount} present/OD).`,
+        time: "Today",
+      });
+    } else {
+      notifList.push({
+        id: `att-pending-${todayKey}`,
+        icon: Clock,
+        color: "text-amber-400",
+        bg: "bg-amber-500/10",
+        border: "border-amber-500/20",
+        title: "Attendance Pending",
+        message: "You haven't marked attendance for today yet.",
+        time: "Today",
+      });
+    }
+
+    // 2. Real Low Attendance Alert
+    if (lowAttStudents.length > 0) {
+      notifList.push({
+        id: `low-att-${lowAttStudents.length}`,
+        icon: AlertTriangle,
+        color: "text-rose-400",
+        bg: "bg-rose-500/10",
+        border: "border-rose-500/20",
+        title: "Low Attendance Warning",
+        message: `${lowAttStudents.length} student${lowAttStudents.length > 1 ? "s are" : " is"} below 75% attendance threshold.`,
+        time: "Attention needed",
+      });
+    }
+
+    // 3. Real Backup Status
+    const lastBackup = storage.getSetting("lastBackupDate") || localStorage.getItem("lastBackupDate");
+    if (!lastBackup) {
+      notifList.push({
+        id: "backup-needed",
+        icon: Database,
+        color: "text-blue-400",
+        bg: "bg-blue-500/10",
+        border: "border-blue-500/20",
+        title: "Backup Recommended",
+        message: "No recent backup found. Back up your data to prevent loss.",
+        time: "Recommended",
+      });
+    }
+
+    // 4. Real Recent Activity
+    const recentLogs = activityLog.getRecent(1);
+    if (recentLogs.length > 0) {
+      const latest = recentLogs[0];
+      notifList.push({
+        id: `act-${latest.id}`,
+        icon: Activity,
+        color: "text-purple-400",
+        bg: "bg-purple-500/10",
+        border: "border-purple-500/20",
+        title: getActivityLabel(latest.type),
+        message: latest.detail || getActivityLabel(latest.type),
+        time: getRelativeTime(latest.timestamp),
+      });
+    }
+
+    return notifList;
+  }, []);
+
+  // Listen to open notifications event from nav / sidebar
+  useEffect(() => {
+    const handleOpenNotifs = () => {
+      setShowNotifications(true);
+      sounds.playClick();
+      haptics.light();
+    };
+    window.addEventListener("attendx-open-notifications", handleOpenNotifs);
+    return () => window.removeEventListener("attendx-open-notifications", handleOpenNotifs);
+  }, []);
+
+  // Calculate notification count — derived from real data & dismissed status
   const notificationCount = useMemo(() => {
-    const lowCount = realLowStudents.length > 0 ? 1 : 0;
-    const allNotifIds = [
-      "attendance-reminder",
-      ...(lowCount > 0 ? ["low-attendance"] : []),
-      "backup-reminder",
-      "timetable-alert",
-      "recent-activity",
-    ];
+    const allNotifs = generateRealNotifications(students);
     try {
       const parsed = JSON.parse(localStorage.getItem("dismissedNotifications") || "[]");
       const dismissed = Array.isArray(parsed) ? parsed : [];
-      return allNotifIds.filter(id => !dismissed.includes(id)).length;
+      return allNotifs.filter(n => !dismissed.includes(n.id)).length;
     } catch {
-      return allNotifIds.length;
+      return allNotifs.length;
     }
-  }, [realLowStudents.length, notificationRefresh]);
+  }, [students, notificationRefresh, generateRealNotifications]);
 
+  const userEmailName = user.email ? (user.email.split("@")[0].charAt(0).toUpperCase() + user.email.split("@")[0].slice(1)) : "";
+  const displayName = user.name || userEmailName || setupData.name || "Class Representative";
   const avatarPhoto = user.profilePhoto || null;
-  const avatarLetter = user.name?.charAt(0)?.toUpperCase() || "C";
+  const avatarLetter = displayName.charAt(0).toUpperCase() || "C";
 
   return (
     <div className="min-h-screen p-4 space-y-6 pb-24 relative">
@@ -317,7 +418,7 @@ export function Home() {
           </AmbientStatusRing>
           <div>
             <h2 className="text-2xl font-bold text-white mb-0.5">{getGreeting()}</h2>
-            <p className="text-white/80 text-base mb-3">{user.name || "Class Representative"}</p>
+            <p className="text-white/80 text-base mb-3">{displayName}</p>
             <div className="space-y-0.5 text-white/60 text-sm">
               <p>{[setupData.department, setupData.branch].filter(Boolean).join(" - ") || "—"}</p>
               <p>
@@ -810,63 +911,99 @@ export function Home() {
 // ─── Notification Center Modal ────────────────────────────────────────────────
 
 function NotificationCenterModal({ onClose, students }: { onClose: () => void; students: any[] }) {
-  const lowCount = students.filter((s: any) => {
-    const total = (s.present || 0) + (s.absent || 0);
-    return total > 0 && (s.present || 0) / total < 0.75;
-  }).length;
+  const todayKey = format(new Date(), "yyyy-MM-dd");
+  const todayAttendance = storage.getAttendance(todayKey);
+  const todayRecords = Array.isArray(todayAttendance?.records) ? todayAttendance.records : [];
+  const isAttendanceMarkedToday = todayRecords.length > 0;
 
-  const allNotifications = [
-    {
-      id: "attendance-reminder",
-      icon: CheckCircle,
-      color: "text-green-400",
-      bg: "bg-green-500/10",
-      border: "border-green-500/20",
-      title: "Attendance Reminder",
-      message: "Don’t forget to mark attendance for today’s classes.",
-      time: "Just now",
-    },
-    ...(lowCount > 0 ? [{
-      id: "low-attendance",
-      icon: AlertTriangle,
-      color: "text-yellow-400",
-      bg: "bg-yellow-500/10",
-      border: "border-yellow-500/20",
-      title: "Low Attendance Alert",
-      message: `${lowCount} student${lowCount > 1 ? "s" : ""} below 75% attendance threshold.`,
-      time: "Today",
-    }] : []),
-    {
-      id: "backup-reminder",
-      icon: Database,
-      color: "text-blue-400",
-      bg: "bg-blue-500/10",
-      border: "border-blue-500/20",
-      title: "Backup Reminder",
-      message: "Consider backing up your data to avoid loss.",
-      time: "3 days ago",
-    },
-    {
-      id: "timetable-alert",
-      icon: Calendar,
-      color: "text-purple-400",
-      bg: "bg-purple-500/10",
-      border: "border-purple-500/20",
-      title: "Timetable Alert",
-      message: "Verify your timetable is up to date for this week.",
-      time: "5 days ago",
-    },
-    {
-      id: "recent-activity",
-      icon: Activity,
-      color: "text-pink-400",
-      bg: "bg-pink-500/10",
-      border: "border-pink-500/20",
-      title: "Recent Activity",
-      message: "Attendance marked for 3 periods today.",
-      time: "2 hours ago",
-    },
-  ];
+  const allAttendanceData = storage.getAttendance() ?? {};
+  const lowAttStudents = students.filter((s: any) => {
+    let p = 0, t = 0;
+    Object.values(allAttendanceData).forEach((d: any) => {
+      if (d?.records) {
+        const r = d.records.find((rec: any) => rec.studentId === s.id);
+        if (r) { t++; if (r.status === "present" || r.status === "onduty") p++; }
+      }
+    });
+    return t >= 3 && (p / t) < 0.75;
+  });
+
+  const allNotifications = useMemo(() => {
+    const list: any[] = [];
+
+    // 1. Real Attendance Status Today
+    if (isAttendanceMarkedToday) {
+      const presentCount = todayRecords.filter((r: any) => r.status === "present" || r.status === "onduty").length;
+      list.push({
+        id: `att-today-${todayKey}`,
+        icon: CheckCircle,
+        color: "text-emerald-400",
+        bg: "bg-emerald-500/10",
+        border: "border-emerald-500/20",
+        title: "Attendance Marked Today",
+        message: `Recorded for ${todayRecords.length} student${todayRecords.length > 1 ? "s" : ""} (${presentCount} present/OD).`,
+        time: "Today",
+      });
+    } else {
+      list.push({
+        id: `att-pending-${todayKey}`,
+        icon: Clock,
+        color: "text-amber-400",
+        bg: "bg-amber-500/10",
+        border: "border-amber-500/20",
+        title: "Attendance Pending",
+        message: "You haven't marked attendance for today yet.",
+        time: "Today",
+      });
+    }
+
+    // 2. Real Low Attendance Alert
+    if (lowAttStudents.length > 0) {
+      list.push({
+        id: `low-att-${lowAttStudents.length}`,
+        icon: AlertTriangle,
+        color: "text-rose-400",
+        bg: "bg-rose-500/10",
+        border: "border-rose-500/20",
+        title: "Low Attendance Warning",
+        message: `${lowAttStudents.length} student${lowAttStudents.length > 1 ? "s are" : " is"} below 75% attendance threshold.`,
+        time: "Attention needed",
+      });
+    }
+
+    // 3. Real Backup Status
+    const lastBackup = storage.getSetting("lastBackupDate") || localStorage.getItem("lastBackupDate");
+    if (!lastBackup) {
+      list.push({
+        id: "backup-needed",
+        icon: Database,
+        color: "text-blue-400",
+        bg: "bg-blue-500/10",
+        border: "border-blue-500/20",
+        title: "Backup Recommended",
+        message: "No recent backup found. Back up your data to prevent loss.",
+        time: "Recommended",
+      });
+    }
+
+    // 4. Real Recent Activity
+    const recentLogs = activityLog.getRecent(1);
+    if (recentLogs.length > 0) {
+      const latest = recentLogs[0];
+      list.push({
+        id: `act-${latest.id}`,
+        icon: Activity,
+        color: "text-purple-400",
+        bg: "bg-purple-500/10",
+        border: "border-purple-500/20",
+        title: getActivityLabel(latest.type),
+        message: latest.detail || getActivityLabel(latest.type),
+        time: getRelativeTime(latest.timestamp),
+      });
+    }
+
+    return list;
+  }, [students, todayKey, isAttendanceMarkedToday, todayRecords, lowAttStudents]);
 
   // Load dismissed notifications from localStorage on mount
   const [dismissedNotifs, setDismissedNotifs] = useState<string[]>(() => {
