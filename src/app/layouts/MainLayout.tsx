@@ -41,6 +41,8 @@ import { ScrollProgress } from "../components/ScrollProgress";
 import { ExitConfirmation } from "../components/ExitConfirmation";
 import { sounds } from "../utils/sounds";
 import { haptics } from "../utils/haptics";
+import { format } from "date-fns";
+import { storage } from "../utils/storage";
 
 // Tooltip contextual preview data for collapsed desktop sidebar
 const DESKTOP_TOOLTIPS: Record<string, { title: string; subtitle: string; bullets: string[] }> = {
@@ -180,7 +182,9 @@ export function MainLayout() {
     };
   }, []);
 
-  const userName = userContext?.name || dynamicUser?.name || setupDataContext?.name || "Boobesh J";
+  const rawEmail = userContext?.email || dynamicUser?.email || "";
+  const nameFromEmail = rawEmail ? (rawEmail.split("@")[0].charAt(0).toUpperCase() + rawEmail.split("@")[0].slice(1)) : "";
+  const userName = userContext?.name || dynamicUser?.name || setupDataContext?.name || nameFromEmail || "Class Representative";
   const userRole = userContext?.role || setupDataContext?.role || "Class Representative";
   const userPhoto = userContext?.profilePhoto || dynamicUser?.profilePhoto;
   const userInitials = userName
@@ -189,7 +193,53 @@ export function MainLayout() {
     .map((n: string) => n[0])
     .join("")
     .slice(0, 2)
-    .toUpperCase() || "BJ";
+    .toUpperCase() || "CR";
+
+  // Check unread notifications status dynamically for the sidebar bell dot
+  const [hasUnreadNotifs, setHasUnreadNotifs] = useState(false);
+
+  useEffect(() => {
+    const checkNotifs = () => {
+      try {
+        const todayKey = format(new Date(), "yyyy-MM-dd");
+        const todayData = storage.getAttendance(todayKey);
+        const records = Array.isArray(todayData?.records) ? todayData.records : [];
+        const isMarked = records.length > 0;
+        const students = storage.getStudents() || [];
+        const allAttendance = storage.getAttendance() || {};
+        const lowStudents = students.filter((s: any) => {
+          let p = 0, t = 0;
+          Object.values(allAttendance).forEach((d: any) => {
+            if (d?.records) {
+              const r = d.records.find((rec: any) => rec.studentId === s.id);
+              if (r) { t++; if (r.status === "present" || r.status === "onduty") p++; }
+            }
+          });
+          return t >= 3 && (p / t) < 0.75;
+        });
+        const lastBackup = storage.getSetting("lastBackupDate") || localStorage.getItem("lastBackupDate");
+        const notifIds = [
+          isMarked ? `att-today-${todayKey}` : `att-pending-${todayKey}`,
+          ...(lowStudents.length > 0 ? [`low-att-${lowStudents.length}`] : []),
+          ...(!lastBackup ? ["backup-needed"] : []),
+        ];
+        const dismissed = JSON.parse(localStorage.getItem("dismissedNotifications") || "[]");
+        setHasUnreadNotifs(notifIds.some(id => !dismissed.includes(id)));
+      } catch {
+        setHasUnreadNotifs(false);
+      }
+    };
+
+    checkNotifs();
+    window.addEventListener("storage", checkNotifs);
+    window.addEventListener("attendx-user-updated", checkNotifs);
+    const interval = setInterval(checkNotifs, 8000);
+    return () => {
+      window.removeEventListener("storage", checkNotifs);
+      window.removeEventListener("attendx-user-updated", checkNotifs);
+      clearInterval(interval);
+    };
+  }, []);
 
   // Keyboard shortcut for Ctrl+D search
   useEffect(() => {
@@ -767,7 +817,9 @@ export function MainLayout() {
                   title="Notifications"
                 >
                   <Bell size={14} />
-                  <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                  {hasUnreadNotifs && (
+                    <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                  )}
                 </button>
                 <button
                   onClick={doLogout}
