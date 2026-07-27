@@ -5,7 +5,7 @@ import {
   Upload, Volume2, VolumeX, Vibrate, Edit, Eye, EyeOff, X,
   CheckCircle, Archive, Clock, Camera, AlertTriangle, User,
   Phone, GraduationCap, BookOpen, Scan, Zap, Copy, ExternalLink,
-  Sparkles, Timer, HelpCircle, Star, Pin, Heart, Bell, BellOff, Fingerprint, Share2, HardDrive, ShieldCheck, Key, ChevronRight, Info, Palette, Database,
+  Sparkles, Timer, HelpCircle, Star, Pin, Heart, Bell, BellOff, Fingerprint, Share2, HardDrive, ShieldCheck, Key, ChevronRight, Info, Palette, Database, Layers,
   History, Monitor, Tablet, Trash2, AlarmClock, RefreshCw, Pencil, Check, Plus, ChevronDown, Smartphone as SmartphoneIcon, Activity, Vibrate as VibrateIcon,
 } from "lucide-react";
 import { AnimatedIcon } from "../components/AnimatedIcon";
@@ -709,6 +709,7 @@ export function Profile() {
             <SubPageWrapper key="about" title="About AttendX" onBack={goBack}>
               <CreatorCard animMode={currentAnimMode} />
               <AppShareButton />
+              <SettingCard icon={Layers} title="Navigation System Specs" description="5-frame responsive sidebar & bottom bar architecture" onClick={() => { sounds.playClick(); haptics.light(); navigate("/app/navigation"); }} />
               <SettingCard icon={HelpCircle} title="Help Center" description="Shortcuts, FAQs, and feature guide" onClick={() => openSheet("help")} />
             </SubPageWrapper>
           )}
@@ -1217,6 +1218,7 @@ function EditProfileModal({ onClose }: { onClose: () => void }) {
     try {
       localStorage.setItem("user", JSON.stringify(updatedUser));
       localStorage.setItem("setupData", JSON.stringify(updatedSetup));
+      window.dispatchEvent(new CustomEvent("attendx-user-updated"));
       toast.success("Profile updated!");
       haptics.success();
       sounds.playSuccess();
@@ -1229,6 +1231,7 @@ function EditProfileModal({ onClose }: { onClose: () => void }) {
       try {
         localStorage.setItem("user", JSON.stringify(userWithoutPhoto));
         localStorage.setItem("setupData", JSON.stringify(updatedSetup));
+        window.dispatchEvent(new CustomEvent("attendx-user-updated"));
         toast.success("Profile saved (without photo).");
         haptics.success();
         onClose();
