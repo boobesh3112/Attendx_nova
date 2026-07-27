@@ -5,15 +5,6 @@ type Live2DModelInstance = any;
 
 const LIVE2D_MODELS = [
   {
-    id: "mao",
-    url: "/live2d-models/mao_pro/runtime/mao_pro.model3.json",
-    desktopScale: 0.82,
-    mobileScale: 0.68,
-    desktopX: 0.17,
-    mobileY: 0.98,
-    mobileOffsetY: 0,
-  },
-  {
     id: "shizuku",
     url: "/live2d-models/shizuku/runtime/shizuku.model3.json",
     desktopScale: 0.72,
@@ -28,9 +19,9 @@ export function Live2DScene() {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const layoutRef = useRef<(() => void) | null>(null);
-  const scaleRef = useRef([11, 65]);
-  const [selectedIndex] = useState(() => Math.floor(Math.random() * LIVE2D_MODELS.length));
-  const [scales, setScales] = useState([11, 65]);
+  const scaleRef = useRef([65]);
+  const [selectedIndex] = useState(0);
+  const [scales, setScales] = useState([65]);
   const [showScaleControls, setShowScaleControls] = useState(false);
   const [live2dEnabled, setLive2dEnabled] = useState(false);
   const live2dEnabledRef = useRef(false);
@@ -190,7 +181,7 @@ export function Live2DScene() {
           try {
             const model = await (Live2DModel as any).from(modelInfo.url);
             if (cancelled || !app || !containerRef.current) {
-              model.destroy?.({ children: true, texture: true, baseTexture: true });
+              model.destroy?.({ children: true });
               return;
             }
             model.anchor.set(0.5, 1);
@@ -246,7 +237,7 @@ export function Live2DScene() {
       }
       stopDragging();
       if (app) {
-        app.destroy(true, { children: true, texture: true, baseTexture: true });
+        app.destroy(true, { children: true });
       }
     };
   }, [selectedIndex]);
