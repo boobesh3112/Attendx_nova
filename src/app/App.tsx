@@ -9,6 +9,7 @@ import { SpotlightCursor } from "./components/SpotlightCursor";
 import { CustomCursor } from "./components/CustomCursor";
 import { TopScrollBar } from "./components/TopScrollBar";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { AppProvider } from "./context/AppContext";
 import { PostLoginIntroProvider } from "./context/PostLoginIntroContext";
 import { UndoSnackbarProvider } from "./components/UndoSnackbar";
 import { seedDemoData } from "./utils/seedData";
@@ -36,6 +37,7 @@ export default function App() {
 
   return (
     <ErrorBoundary>
+    <AppProvider>
     <UndoSnackbarProvider>
     <PostLoginIntroProvider>
       {/* Global background - stays mounted, never recreated */}
@@ -75,6 +77,7 @@ export default function App() {
       <DevConsole />
     </PostLoginIntroProvider>
     </UndoSnackbarProvider>
+    </AppProvider>
     </ErrorBoundary>
   );
 }
