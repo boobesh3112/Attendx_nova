@@ -109,6 +109,13 @@ export function NavigationShowcase() {
     return () => clearInterval(interval);
   }, []);
 
+  const currentUser = (() => {
+    try { return JSON.parse(localStorage.getItem("user") || "{}"); } catch { return {}; }
+  })();
+  const userEmailName = currentUser.email ? (currentUser.email.split("@")[0].charAt(0).toUpperCase() + currentUser.email.split("@")[0].slice(1)) : "";
+  const showcaseName = currentUser.name || userEmailName || "Class Representative";
+  const showcaseInitials = showcaseName.split(" ").filter(Boolean).map((n: string) => n[0]).join("").slice(0, 2).toUpperCase() || "CR";
+
   const handleItemClick = (label: string) => {
     setActiveTab(label);
     sounds.playPageTransition();
@@ -560,10 +567,10 @@ export function NavigationShowcase() {
                 </button>
 
                 {/* User Avatar with Online Dot */}
-                <div className="relative cursor-pointer group/user" title="Boobesh J (Class Rep)">
+                <div className="relative cursor-pointer group/user" title={`${showcaseName} (Class Rep)`}>
                   <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-emerald-500 to-indigo-600 p-0.5 shadow-md">
                     <div className="w-full h-full rounded-full bg-slate-900 flex items-center justify-center text-xs font-bold text-white">
-                      BJ
+                      {showcaseInitials}
                     </div>
                   </div>
                   <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-400 ring-2 ring-[#13111C]" />
@@ -820,14 +827,14 @@ export function NavigationShowcase() {
                     <div className="relative shrink-0">
                       <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-emerald-500 to-indigo-600 p-0.5">
                         <div className="w-full h-full rounded-full bg-slate-900 flex items-center justify-center text-xs font-bold text-white">
-                          BJ
+                          {showcaseInitials}
                         </div>
                       </div>
                       <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-slate-900" />
                     </div>
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-white truncate leading-snug">
-                        Boobesh J
+                        {showcaseName}
                       </p>
                       <p className="text-[10px] text-emerald-400 font-mono truncate">
                         Class Rep
