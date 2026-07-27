@@ -362,8 +362,8 @@ export function MainLayout() {
                 }}
                 className="flex items-center gap-2.5 cursor-pointer group min-w-0"
               >
-                <div className="w-[42px] h-[42px] rounded-[10px] border-2 border-dashed border-emerald-400/80 bg-emerald-950/40 flex items-center justify-center text-emerald-400 shrink-0 shadow-md group-hover:border-emerald-300 transition-all">
-                  <Sparkles size={18} />
+                <div className="w-[42px] h-[42px] rounded-[10px] bg-white/10 border border-white/20 flex items-center justify-center shrink-0 shadow-md group-hover:border-emerald-300/50 transition-all overflow-hidden p-1">
+                  <img src="/attendx-nova-logo.svg" alt="AttendX Nova" className="w-full h-full object-contain" />
                 </div>
                 <div className="min-w-0">
                   <h2 className="font-bold text-white text-sm leading-tight truncate">
@@ -394,10 +394,10 @@ export function MainLayout() {
                   navigate("/app");
                   sounds.playPageTransition();
                 }}
-                className="w-[40px] h-[40px] rounded-[10px] border-2 border-dashed border-emerald-400/80 bg-emerald-950/40 flex items-center justify-center text-emerald-400 shrink-0 shadow-md cursor-pointer hover:border-emerald-300 transition-all"
+                className="w-[40px] h-[40px] rounded-[10px] bg-white/10 border border-white/20 flex items-center justify-center shrink-0 shadow-md cursor-pointer hover:border-emerald-300/50 transition-all overflow-hidden p-1"
                 title="AttendX Nova"
               >
-                <Sparkles size={18} />
+                <img src="/attendx-nova-logo.svg" alt="AttendX Nova" className="w-full h-full object-contain" />
               </div>
 
               <button
@@ -514,12 +514,8 @@ export function MainLayout() {
                   <CheckSquare size={18} className={isActive("/app/mark") ? "text-emerald-300" : ""} />
                   {isSidebarExpanded && <span>Mark Attendance</span>}
                 </div>
-                {isSidebarExpanded ? (
-                  <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                    2
-                  </span>
-                ) : (
-                  <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-indigo-950" />
+                {isActive("/app/mark") && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                 )}
               </button>
 
@@ -549,10 +545,8 @@ export function MainLayout() {
                   <Calendar size={18} className={isActive("/app/timetable") ? "text-emerald-300" : ""} />
                   {isSidebarExpanded && <span>Timetable</span>}
                 </div>
-                {isSidebarExpanded && (
-                  <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                    5
-                  </span>
+                {isActive("/app/timetable") && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                 )}
               </button>
 
