@@ -603,9 +603,9 @@ export function NavigationShowcase() {
                 {/* Header Logo Row */}
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    {/* Logo Image Placeholder (40x40, rounded 10px, dashed border, captioned) */}
-                    <div className="w-[40px] h-[40px] rounded-[10px] border-2 border-dashed border-emerald-400/80 bg-emerald-950/40 flex flex-col items-center justify-center text-emerald-400 shrink-0 shadow-md">
-                      <Sparkles size={18} />
+                    {/* Logo Image (40x40, rounded 10px) */}
+                    <div className="w-[40px] h-[40px] rounded-[10px] bg-white/10 border border-white/20 flex flex-col items-center justify-center shrink-0 shadow-md overflow-hidden p-1">
+                      <img src="/attendx-nova-logo.svg" alt="AttendX Nova" className="w-full h-full object-contain" />
                     </div>
                     <div className="min-w-0">
                       <h3 className="font-bold text-white text-sm leading-tight flex items-center gap-1">
