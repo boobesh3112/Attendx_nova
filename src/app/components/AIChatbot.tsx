@@ -377,7 +377,7 @@ function RenderText({ text }: { text: string }) {
 
 // ─── Main AIChatbot Component ─────────────────────────────────────────────────
 
-export function AIChatbot() {
+export function AIChatbot({ hideFab = false }: { hideFab?: boolean } = {}) {
   const navigate    = useNavigate();
   const [open, setOpen]         = useState(false);
   const [messages, setMessages] = useState<Message[]>([{
@@ -392,6 +392,12 @@ export function AIChatbot() {
 
   useEffect(() => { messagesRef.current = messages; }, [messages]);
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, typing]);
+
+  useEffect(() => {
+    const handleOpen = () => setOpen(true);
+    window.addEventListener("attendx-open-chatbot", handleOpen);
+    return () => window.removeEventListener("attendx-open-chatbot", handleOpen);
+  }, []);
 
   const addMessage = useCallback((msg: Omit<Message, "id" | "timestamp">) => {
     setMessages((prev) => [...prev, {
@@ -480,8 +486,8 @@ export function AIChatbot() {
         whileHover={{ scale: 1.1 }}
         whileTap={{ scale: 0.9 }}
         onClick={() => { startTransition(() => setOpen(true)); sounds.playClick(); haptics.light(); }}
-        className="fixed bottom-28 left-4 z-40 w-14 h-14 bg-gradient-to-br from-purple-600 to-pink-600 rounded-full shadow-2xl shadow-purple-500/50 flex items-center justify-center"
-        style={{ display: open ? "none" : "flex" }}
+        className="fixed bottom-28 left-4 z-40 w-14 h-14 bg-gradient-to-br from-purple-600 to-pink-600 rounded-full shadow-2xl shadow-purple-500/50 flex items-center justify-center lg:hidden"
+        style={{ display: (open || hideFab) ? "none" : undefined }}
         aria-label="Open AI Assistant"
       >
         <motion.div
