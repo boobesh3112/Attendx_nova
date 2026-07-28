@@ -6,7 +6,7 @@ import {
   CheckCircle, Archive, Clock, Camera, AlertTriangle, User,
   Phone, GraduationCap, BookOpen, Scan, Zap, Copy, ExternalLink,
   Sparkles, Timer, HelpCircle, Star, Pin, Heart, Bell, BellOff, Fingerprint, Share2, HardDrive, ShieldCheck, Key, ChevronRight, Info, Palette, Database, Layers,
-  History, Monitor, Tablet, Trash2, AlarmClock, RefreshCw, Pencil, Check, Plus, ChevronDown, Smartphone as SmartphoneIcon, Activity, Vibrate as VibrateIcon,
+  History, Monitor, Tablet, Trash2, AlarmClock, RefreshCw, Pencil, Check, Plus, ChevronDown, Smartphone as SmartphoneIcon, Activity, Vibrate as VibrateIcon, MousePointer,
 } from "lucide-react";
 import { AnimatedIcon } from "../components/AnimatedIcon";
 import { toast } from "sonner";
@@ -21,6 +21,7 @@ import { isDynamicModeEnabled, setDynamicModeEnabled } from "../utils/dynamicThe
 import { FaceScan } from "../components/FaceScan";
 import { format } from "date-fns";
 import { animationMode, type AnimationMode } from "../utils/animationMode";
+import { useCursorType, CURSOR_OPTIONS } from "../utils/cursorSystem";
 import { getAutoLogoutTimeout, setAutoLogoutTimeout, type LogoutTimeout } from "../hooks/useAutoLogout";
 import { LoadingSpinner } from "../components/LoadingSpinner";
 import { SuccessAnimation } from "../components/SuccessAnimation";
@@ -128,6 +129,7 @@ export function Profile() {
   const [currentAnimMode, setCurrentAnimMode] = useState<AnimationMode>(animationMode.mode);
   const [autoLogout, setAutoLogout] = useState<LogoutTimeout>(getAutoLogoutTimeout());
   const [selectedCompanion, setSelectedCompanion] = useState<CompanionType>(companionManager.getCompanion());
+  const [cursorType, setCursorType] = useCursorType();
 
   useEffect(() => {
     const unsubscribe = themeSystem.subscribe((theme) => {
@@ -570,6 +572,60 @@ export function Profile() {
                       <p className="text-white/50 text-[10px] mt-0.5">{desc}</p>
                     </motion.button>
                   ))}
+                </div>
+              </div>
+
+              {/* Custom Cursor Style */}
+              <div className="glass-strong rounded-2xl p-5">
+                <div className="flex items-center gap-3 mb-4">
+                  <AnimatedIcon icon={MousePointer} size={20} iconCls="text-purple-400" anim="bounce" />
+                  <div>
+                    <p className="text-white font-medium">Custom Cursor Style</p>
+                    <p className="text-white/50 text-xs">Choose desktop animated pointer style</p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {CURSOR_OPTIONS.map((opt) => {
+                    const isSelected = cursorType === opt.id;
+                    return (
+                      <motion.button
+                        key={opt.id}
+                        type="button"
+                        whileTap={{ scale: 0.96 }}
+                        onClick={() => {
+                          setCursorType(opt.id);
+                          sounds.playClick();
+                          haptics.light();
+                          toast.success(`Cursor style: ${opt.name}`);
+                        }}
+                        className={`p-3 rounded-xl text-left transition-all relative overflow-hidden flex items-start gap-3 ${
+                          isSelected
+                            ? "bg-gradient-to-r from-purple-600/30 to-pink-600/30 border-2 border-purple-400/80 shadow-lg shadow-purple-500/10"
+                            : "glass border border-white/10 hover:bg-white/10 text-white/70"
+                        }`}
+                      >
+                        <span className="text-2xl mt-0.5 shrink-0">{opt.emoji}</span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className={`text-xs font-semibold ${isSelected ? "text-white" : "text-white/90"}`}>
+                              {opt.name}
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-medium bg-white/10 text-purple-300 shrink-0">
+                              {opt.badge}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-white/50 leading-snug mt-1 line-clamp-2">
+                            {opt.desc}
+                          </p>
+                        </div>
+                        {isSelected && (
+                          <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="w-4 h-4 rounded-full bg-purple-400 flex items-center justify-center shrink-0 mt-0.5">
+                            <Check size={10} className="text-black" strokeWidth={3} />
+                          </motion.div>
+                        )}
+                      </motion.button>
+                    );
+                  })}
                 </div>
               </div>
               {/* Toggles */}
