@@ -28,6 +28,21 @@ export function Login() {
   const [loginMethod, setLoginMethod] = useState<LoginMethod>("password");
   const [showPassword, setShowPassword] = useState(false);
   const [password, setPassword] = useState("");
+  const [email, setEmail] = useState("");
+
+  /**
+   * Permanent account/device flag ("rememberMe") in permanent storage (survives session logout).
+   * Indicates whether this user/device has opted into quick-login methods (PIN, pattern, biometrics).
+   */
+  const [hasRememberMe, setHasRememberMe] = useState<boolean>(() => {
+    return localStorage.getItem("rememberMe") === "true";
+  });
+
+  /** Remember Me checkbox state on the password login form */
+  const [rememberMe, setRememberMe] = useState<boolean>(() => {
+    return localStorage.getItem("rememberMe") === "true";
+  });
+
   const [pin, setPin] = useState<string[]>(["", "", "", ""]);
   const [isErrorShaking, setIsErrorShaking] = useState(false);
   const [isPinSuccess, setIsPinSuccess] = useState(false);
@@ -71,10 +86,50 @@ export function Login() {
   const [showSignupConfirmPassword, setShowSignupConfirmPassword] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
 
+  /**
+   * Determine available login methods registered on this device.
+   * Quick-login options (PIN, pattern, face, fingerprint) are ONLY available
+   * if the user has opted in via the "rememberMe" permanent flag.
+   */
+  const availableMethods = (() => {
+    const methods: LoginMethod[] = ["password"];
+    if (hasRememberMe) {
+      if (localStorage.getItem("userPin")) {
+        methods.push("pin");
+      }
+      if (patternAuth.has()) {
+        methods.push("pattern");
+      }
+      if (faceAuth.isEnabled()) {
+        methods.push("face");
+      }
+      if (localStorage.getItem("webauthn_credential")) {
+        methods.push("fingerprint");
+      }
+    }
+    return methods;
+  })();
+
+  // Fallback to password if current method becomes unavailable
+  useEffect(() => {
+    if (!availableMethods.includes(loginMethod)) {
+      setLoginMethod("password");
+    }
+  }, [availableMethods, loginMethod]);
+
   useEffect(() => {
     checkFaceAuthAvailability();
     const existingUser = localStorage.getItem("user");
-    if (!existingUser) setMode("signup");
+    if (!existingUser) {
+      setMode("signup");
+    } else {
+      try {
+        const parsed = JSON.parse(existingUser);
+        if (parsed.email) setEmail(parsed.email);
+      } catch (err) {
+        console.error("Failed to parse user email", err);
+      }
+    }
     const checkMobile = () => setIsMobile(window.innerWidth < 768);
     checkMobile();
     window.addEventListener("resize", checkMobile);
@@ -143,22 +198,37 @@ export function Login() {
       return;
     }
     const user = JSON.parse(rawUser);
-    if (user.password === password) {
+
+    const userEmail = (user.email || "").toLowerCase().trim();
+    const inputEmail = email.toLowerCase().trim();
+    const emailMatches = !user.email || userEmail === inputEmail;
+    const passwordMatches = user.password === password;
+
+    if (emailMatches && passwordMatches) {
+      // Manage the permanent "rememberMe" storage flag
+      if (rememberMe) {
+        localStorage.setItem("rememberMe", "true");
+        setHasRememberMe(true);
+      } else {
+        localStorage.removeItem("rememberMe");
+        setHasRememberMe(false);
+      }
+
       setAssistantState("success");
       setAssistantMessage("Welcome back! 🎉");
       toast.success("Login successful!");
       sounds.playSuccess(); haptics.success();
       setTimeout(() => setAssistantState("waving"), 900);
       await new Promise(resolve => setTimeout(resolve, 400));
-      handleLoginSuccess();
+      handleLoginSuccess("password");
     } else {
       setIsLoading(false);
       const newFail = failCount + 1;
       setFailCount(newFail);
       if (newFail >= 3) { setAssistantState("concerned"); setAssistantMessage("Having trouble? Try resetting your password~"); }
-      else { setAssistantState("confused"); setAssistantMessage("Hmm... that doesn't look right!"); }
+      else { setAssistantState("confused"); setAssistantMessage("Invalid email or password!"); }
       setTimeout(() => setAssistantState("idle"), 3000);
-      toast.error("Invalid password"); haptics.error(); sounds.playError();
+      toast.error("Invalid email or password"); haptics.error(); sounds.playError();
     }
   };
 
@@ -345,73 +415,93 @@ export function Login() {
             {mode === "signin" ? (
               <motion.div key="signin" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} transition={{ duration: 0.25 }}>
 
-                {/* Login method selector */}
-                <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
-                  className="grid grid-cols-2 gap-3 mb-8">
+                {/* Login method selector — ONLY rendered if rememberMe flag is active AND user has registered quick-login options */}
+                {hasRememberMe && availableMethods.length > 1 && (
+                  <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
+                    className="grid grid-cols-2 gap-3 mb-8">
 
-                  <motion.button onClick={() => { setLoginMethod("password"); haptics.light(); sounds.playClick(); }}
-                    whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
-                    className={`relative py-3 rounded-xl flex items-center justify-center gap-2 transition-all overflow-hidden ${loginMethod === "password" ? "bg-white text-purple-600 shadow-lg" : "glass text-white/70"}`}>
-                    <AnimatedIcon icon={Lock} size={18} anim="scan" />
-                    <span className="text-sm font-medium">Password</span>
-                    {loginMethod === "password" && <motion.div layoutId="activeMethod" className="absolute inset-0 bg-white rounded-xl" style={{ zIndex: -1 }} transition={{ type: "spring", bounce: 0.2, duration: 0.6 }} />}
-                  </motion.button>
-
-                  <motion.button onClick={() => { setLoginMethod("pin"); haptics.light(); sounds.playClick(); }}
-                    whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
-                    className={`relative py-3 rounded-xl flex items-center justify-center gap-2 transition-all overflow-hidden ${loginMethod === "pin" ? "bg-white text-purple-600 shadow-lg" : "glass text-white/70"}`}>
-                    <AnimatedIcon icon={Hash} size={18} anim="bounce" />
-                    <span className="text-sm font-medium">PIN</span>
-                    {loginMethod === "pin" && <motion.div layoutId="activeMethod" className="absolute inset-0 bg-white rounded-xl" style={{ zIndex: -1 }} transition={{ type: "spring", bounce: 0.2, duration: 0.6 }} />}
-                  </motion.button>
-
-                  {patternAuth.has() && (
-                    <motion.button onClick={() => { setLoginMethod("pattern"); haptics.light(); sounds.playClick(); }}
+                    <motion.button onClick={() => { setLoginMethod("password"); haptics.light(); sounds.playClick(); }}
                       whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
-                      className={`relative py-3 rounded-xl flex items-center justify-center gap-2 transition-all overflow-hidden ${loginMethod === "pattern" ? "bg-white text-purple-600 shadow-lg" : "glass text-white/70"}`}>
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                        <circle cx="5" cy="5" r="1.5"/><circle cx="12" cy="5" r="1.5"/><circle cx="19" cy="5" r="1.5"/>
-                        <circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>
-                        <circle cx="5" cy="19" r="1.5"/><circle cx="12" cy="19" r="1.5"/><circle cx="19" cy="19" r="1.5"/>
-                        <path d="M5 5 L12 12 L19 5 L19 12 L12 19"/>
-                      </svg>
-                      <span className="text-sm font-medium">Pattern</span>
-                      {loginMethod === "pattern" && <motion.div layoutId="activeMethod" className="absolute inset-0 bg-white rounded-xl" style={{ zIndex: -1 }} transition={{ type: "spring", bounce: 0.2, duration: 0.6 }} />}
+                      className={`relative py-3 rounded-xl flex items-center justify-center gap-2 transition-all overflow-hidden ${loginMethod === "password" ? "bg-white text-purple-600 shadow-lg" : "glass text-white/70"}`}>
+                      <AnimatedIcon icon={Lock} size={18} anim="scan" />
+                      <span className="text-sm font-medium">Password</span>
+                      {loginMethod === "password" && <motion.div layoutId="activeMethod" className="absolute inset-0 bg-white rounded-xl" style={{ zIndex: -1 }} transition={{ type: "spring", bounce: 0.2, duration: 0.6 }} />}
                     </motion.button>
-                  )}
 
-                  <motion.button onClick={() => { setLoginMethod("face"); haptics.light(); sounds.playClick(); }}
-                    whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
-                    className={`relative py-3 rounded-xl flex items-center justify-center gap-2 transition-all overflow-hidden ${loginMethod === "face" ? "bg-white text-purple-600 shadow-lg" : "glass text-white/70"}`}>
-                    <AnimatedIcon icon={Scan} size={18} anim="scan" />
-                    <span className="text-sm font-medium">Face ID</span>
-                    {loginMethod === "face" && <motion.div layoutId="activeMethod" className="absolute inset-0 bg-white rounded-xl" style={{ zIndex: -1 }} transition={{ type: "spring", bounce: 0.2, duration: 0.6 }} />}
-                  </motion.button>
+                    {availableMethods.includes("pin") && (
+                      <motion.button onClick={() => { setLoginMethod("pin"); haptics.light(); sounds.playClick(); }}
+                        whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
+                        className={`relative py-3 rounded-xl flex items-center justify-center gap-2 transition-all overflow-hidden ${loginMethod === "pin" ? "bg-white text-purple-600 shadow-lg" : "glass text-white/70"}`}>
+                        <AnimatedIcon icon={Hash} size={18} anim="bounce" />
+                        <span className="text-sm font-medium">PIN</span>
+                        {loginMethod === "pin" && <motion.div layoutId="activeMethod" className="absolute inset-0 bg-white rounded-xl" style={{ zIndex: -1 }} transition={{ type: "spring", bounce: 0.2, duration: 0.6 }} />}
+                      </motion.button>
+                    )}
 
-                  <motion.button
-                    onClick={() => { setLoginMethod("fingerprint"); haptics.light(); sounds.playClick(); }}
-                    whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
-                    className={`relative py-3 rounded-xl flex items-center justify-center gap-2 transition-all overflow-hidden ${loginMethod === "fingerprint" ? "bg-white text-purple-600 shadow-lg" : "glass text-white/70"}`}>
-                    <AnimatedIcon icon={Fingerprint} size={18} anim="pulse" />
-                    <span className="text-sm font-medium">Touch ID</span>
-                    {loginMethod === "fingerprint" && <motion.div layoutId="activeMethod" className="absolute inset-0 bg-white rounded-xl" style={{ zIndex: -1 }} transition={{ type: "spring", bounce: 0.2, duration: 0.6 }} />}
-                  </motion.button>
-                </motion.div>
+                    {availableMethods.includes("pattern") && (
+                      <motion.button onClick={() => { setLoginMethod("pattern"); haptics.light(); sounds.playClick(); }}
+                        whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
+                        className={`relative py-3 rounded-xl flex items-center justify-center gap-2 transition-all overflow-hidden ${loginMethod === "pattern" ? "bg-white text-purple-600 shadow-lg" : "glass text-white/70"}`}>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                          <circle cx="5" cy="5" r="1.5"/><circle cx="12" cy="5" r="1.5"/><circle cx="19" cy="5" r="1.5"/>
+                          <circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>
+                          <circle cx="5" cy="19" r="1.5"/><circle cx="12" cy="19" r="1.5"/><circle cx="19" cy="19" r="1.5"/>
+                          <path d="M5 5 L12 12 L19 5 L19 12 L12 19"/>
+                        </svg>
+                        <span className="text-sm font-medium">Pattern</span>
+                        {loginMethod === "pattern" && <motion.div layoutId="activeMethod" className="absolute inset-0 bg-white rounded-xl" style={{ zIndex: -1 }} transition={{ type: "spring", bounce: 0.2, duration: 0.6 }} />}
+                      </motion.button>
+                    )}
+
+                    {availableMethods.includes("face") && (
+                      <motion.button onClick={() => { setLoginMethod("face"); haptics.light(); sounds.playClick(); }}
+                        whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
+                        className={`relative py-3 rounded-xl flex items-center justify-center gap-2 transition-all overflow-hidden ${loginMethod === "face" ? "bg-white text-purple-600 shadow-lg" : "glass text-white/70"}`}>
+                        <AnimatedIcon icon={Scan} size={18} anim="scan" />
+                        <span className="text-sm font-medium">Face ID</span>
+                        {loginMethod === "face" && <motion.div layoutId="activeMethod" className="absolute inset-0 bg-white rounded-xl" style={{ zIndex: -1 }} transition={{ type: "spring", bounce: 0.2, duration: 0.6 }} />}
+                      </motion.button>
+                    )}
+
+                    {availableMethods.includes("fingerprint") && (
+                      <motion.button
+                        onClick={() => { setLoginMethod("fingerprint"); haptics.light(); sounds.playClick(); }}
+                        whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
+                        className={`relative py-3 rounded-xl flex items-center justify-center gap-2 transition-all overflow-hidden ${loginMethod === "fingerprint" ? "bg-white text-purple-600 shadow-lg" : "glass text-white/70"}`}>
+                        <AnimatedIcon icon={Fingerprint} size={18} anim="pulse" />
+                        <span className="text-sm font-medium">Touch ID</span>
+                        {loginMethod === "fingerprint" && <motion.div layoutId="activeMethod" className="absolute inset-0 bg-white rounded-xl" style={{ zIndex: -1 }} transition={{ type: "spring", bounce: 0.2, duration: 0.6 }} />}
+                      </motion.button>
+                    )}
+                  </motion.div>
+                )}
 
                 <AnimatePresence mode="wait">
-                  {/* Password */}
+                  {/* Password + Email Form */}
                   {loginMethod === "password" && (
                     <motion.form key="password" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }}
-                      onSubmit={handlePasswordLogin} className="space-y-6">
+                      onSubmit={handlePasswordLogin} className="space-y-5">
                       <div>
-                        <label className="block text-white/90 mb-2">Password</label>
+                        <label className="block text-white/90 mb-2 font-medium text-sm">Email Address</label>
+                        <div className="relative">
+                          <input type="email" required value={email}
+                            onChange={e => setEmail(e.target.value)}
+                            onFocus={() => setFocusedField("email")}
+                            onBlur={() => setFocusedField(null)}
+                            className="w-full px-4 py-3 rounded-xl glass text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-white/50"
+                            placeholder="your@email.com" />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-white/90 mb-2 font-medium text-sm">Password</label>
                         <div className="relative">
                           <input type={showPassword ? "text" : "password"} required value={password}
                             onChange={e => handlePasswordChange(e.target.value.slice(0, 16))}
                             onFocus={() => setFocusedField("password")}
                             onBlur={() => { setFocusedField(null); setIsTypingPassword(false); }}
                             maxLength={16}
-                            className="w-full px-4 py-3 rounded-xl glass text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-white/50"
+                            className="w-full px-4 py-3 pr-11 rounded-xl glass text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-white/50"
                             placeholder="Enter your password" />
                           <motion.button type="button" onClick={() => setShowPassword(!showPassword)}
                             whileTap={{ scale: 0.85 }} className="absolute right-3 top-1/2 -translate-y-1/2 text-white/70 hover:text-white">
@@ -419,15 +509,28 @@ export function Login() {
                           </motion.button>
                         </div>
                       </div>
+
+                      <div className="flex items-center justify-between pt-1">
+                        <label className="flex items-center gap-2 cursor-pointer select-none text-white/80 text-sm">
+                          <input
+                            type="checkbox"
+                            checked={rememberMe}
+                            onChange={e => setRememberMe(e.target.checked)}
+                            className="w-4 h-4 rounded border-white/20 bg-white/10 text-purple-600 focus:ring-purple-500 focus:ring-offset-0 accent-purple-500 cursor-pointer"
+                          />
+                          <span>Remember Me</span>
+                        </label>
+
+                        <motion.button type="button" whileTap={{ scale: 0.97 }}
+                          onClick={() => setShowForgotPassword(true)}
+                          className="text-white/60 text-sm hover:text-white transition-colors">
+                          Forgot Password?
+                        </motion.button>
+                      </div>
+
                       <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} type="submit" disabled={isLoading}
                         className="w-full py-4 bg-white text-purple-600 rounded-xl font-semibold hover:bg-white/90 transition-all disabled:opacity-70 disabled:cursor-not-allowed">
                         {isLoading ? <LoadingSpinner size="sm" /> : "Login"}
-                      </motion.button>
-                      {/* Forgot Password — always visible */}
-                      <motion.button type="button" whileTap={{ scale: 0.97 }}
-                        onClick={() => setShowForgotPassword(true)}
-                        className="w-full text-center text-white/45 text-sm hover:text-white/70 transition-colors mt-1">
-                        Forgot Password?
                       </motion.button>
                     </motion.form>
                   )}
