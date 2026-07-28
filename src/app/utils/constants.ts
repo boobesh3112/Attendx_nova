@@ -18,6 +18,8 @@ export const STORAGE_KEYS = {
   ANIMATION_SPEED: "animationSpeed",
   THEME: "theme",
   LAST_BACKUP_DATE: "lastBackupDate",
+  /** Flag in permanent storage indicating if user opted into quick-login options (survives session logout) */
+  REMEMBER_ME: "rememberMe",
 } as const;
 
 export const DEFAULT_PERIODS = [
