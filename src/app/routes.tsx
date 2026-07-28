@@ -32,6 +32,7 @@ const Profile   = lazy(() => import("./pages/Profile").then(m => ({ default: m.P
 const Timetable = lazy(() => import("./pages/Timetable").then(m => ({ default: m.Timetable })));
 const FacultyPage = lazy(() => import("./pages/Faculty").then(m => ({ default: m.FacultyPage })));
 const NavigationShowcase = lazy(() => import("./pages/NavigationShowcase").then(m => ({ default: m.NavigationShowcase })));
+const AttendanceCalendar = lazy(() => import("./pages/AttendanceCalendar").then(m => ({ default: m.AttendanceCalendar })));
 
 // ─── Per-page animated wrapper ────────────────────────────────────────────────
 /**
@@ -107,6 +108,8 @@ export const router = createHashRouter([
           { index: true,      element: <PageShell><Home /></PageShell>      },
           { path: "mark",     element: <PageShell><Mark /></PageShell>      },
           { path: "analytics",element: <PageShell><Analytics /></PageShell> },
+          { path: "analytics/calendar", element: <PageShell><AttendanceCalendar /></PageShell> },
+          { path: "calendar", element: <PageShell><AttendanceCalendar /></PageShell> },
           { path: "students", element: <PageShell><Students /></PageShell>  },
           { path: "timetable",element: <PageShell><Timetable /></PageShell> },
           { path: "profile",  element: <PageShell><Profile /></PageShell>   },
