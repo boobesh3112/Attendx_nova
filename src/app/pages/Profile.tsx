@@ -780,13 +780,13 @@ export function Profile() {
   return (
     <div className="min-h-screen p-4 space-y-5 pb-24 overflow-x-hidden">
       {/* Header */}
-      <motion.div initial={{ opacity: 0, y: -16 }} animate={{ opacity: 1, y: 0 }}>
+      <motion.div initial={{ opacity: 0, y: -16 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }}>
         <h1 className="text-2xl font-bold text-white mb-0.5">Profile</h1>
         <p className="text-white/50 text-sm">Your account & settings hub</p>
       </motion.div>
 
       {/* Compact profile card */}
-      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}
+      <motion.div initial={{ opacity: 0, y: 16 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: 0.05 }}
         className="glass-strong rounded-2xl p-5 relative overflow-hidden">
         <div className="absolute top-0 right-0 w-32 h-32 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
         <div className="flex items-center gap-4 relative z-10">
@@ -830,10 +830,10 @@ export function Profile() {
       </motion.div>
 
       {/* Hub nav cards */}
-      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="space-y-2">
+      <motion.div initial={{ opacity: 0, y: 16 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: 0.1 }} className="space-y-2">
         {HUB_CARDS.map(({ page, emoji, title, subtitle }, i) => (
           <motion.button key={page}
-            initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.1 + i * 0.04 }}
+            initial={{ opacity: 0, x: -12 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }} transition={{ delay: 0.05 + i * 0.03 }}
             whileHover={{ scale: 1.01 }} whileTap={{ scale: 0.97 }}
             onClick={() => goTo(page)}
             className="w-full glass-strong rounded-2xl px-4 py-3.5 flex items-center gap-4 text-left hover:bg-white/8 transition-all">
@@ -851,7 +851,7 @@ export function Profile() {
       </motion.div>
 
       {/* Logout */}
-      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.42 }}>
+      <motion.div initial={{ opacity: 0, y: 16 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: 0.3 }}>
         <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}
           onClick={() => { setShowLogoutConfirm(true); sounds.playClick(); haptics.medium(); }}
           className="w-full glass-strong rounded-2xl p-4 flex items-center justify-center gap-3 text-red-400 hover:bg-red-500/10 transition-all border border-red-500/20">
@@ -898,7 +898,16 @@ function SubPageWrapper({ title, onBack, children }: { title: string; onBack: ()
 // ─── Shared sub-components ───────────────────────────────────────────────────
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
-  return <h3 className="text-sm font-semibold text-white/50 uppercase tracking-widest px-1">{children}</h3>;
+  return (
+    <motion.h3
+      initial={{ opacity: 0, x: -10 }}
+      whileInView={{ opacity: 1, x: 0 }}
+      viewport={{ once: true }}
+      className="text-sm font-semibold text-white/50 uppercase tracking-widest px-1"
+    >
+      {children}
+    </motion.h3>
+  );
 }
 
 // ─── Security Question Modal ──────────────────────────────────────────────────
@@ -1065,6 +1074,9 @@ function SecurityQuestionModal({ onClose }: { onClose: () => void }) {
 function SettingCard({ icon: Icon, title, description, onClick, danger = false }: any) {
   return (
     <motion.button
+      initial={{ opacity: 0, y: 15 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-15px" }}
       whileTap={{ scale: 0.97 }}
       whileHover={danger ? { boxShadow: "0 0 20px rgba(239,68,68,0.35)" } : {}}
       onClick={() => { onClick(); sounds.playClick(); haptics.light(); }}
@@ -1081,7 +1093,12 @@ function SettingCard({ icon: Icon, title, description, onClick, danger = false }
 
 function ToggleCard({ icon: Icon, title, description, enabled, onToggle }: any) {
   return (
-    <div className="glass-strong rounded-2xl p-4 flex items-center justify-between">
+    <motion.div
+      initial={{ opacity: 0, y: 15 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-15px" }}
+      className="glass-strong rounded-2xl p-4 flex items-center justify-between"
+    >
       <div className="flex items-center gap-3">
         <Icon className="text-white" size={20} />
         <div>
@@ -1090,7 +1107,7 @@ function ToggleCard({ icon: Icon, title, description, enabled, onToggle }: any) 
         </div>
       </div>
       <PremiumToggle checked={!!enabled} onChange={onToggle} size="md" />
-    </div>
+    </motion.div>
   );
 }
 
