@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { motion } from "motion/react";
+import { useNavigate } from "react-router";
 import { BarChart3, Download, Share2, Calendar as CalendarIcon, TrendingUp, TrendingDown, X, Sun, CloudRain, Trophy } from "lucide-react";
 import { AnimatedIcon } from "../components/AnimatedIcon";
 import { DonutChart } from "../components/DonutChart";
@@ -66,6 +67,7 @@ function AnimatedNumber({ value, decimals = 0, suffix = "" }: { value: number; d
 }
 
 export function Analytics() {
+  const navigate = useNavigate();
   const [filter, setFilter] = useState<FilterType>("week");
   const [students, setStudents] = useState<any[]>([]);
   const [attendanceData, setAttendanceData] = useState<any>({});
@@ -442,6 +444,19 @@ export function Analytics() {
             <p className="text-white/70">Attendance insights and reports</p>
           </div>
           <div className="flex gap-2">
+            <motion.button
+              whileTap={{ scale: 0.95 }}
+              onClick={() => {
+                sounds.playClick();
+                haptics.light();
+                navigate("/app/analytics/calendar");
+              }}
+              className="px-3 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-md shadow-purple-500/20"
+              title="Attendance Calendar View"
+            >
+              <AnimatedIcon icon={CalendarIcon} size={16} anim="pulse" />
+              <span>View Calendar</span>
+            </motion.button>
             <motion.button
               whileTap={{ scale: 0.9 }}
               onClick={generatePDF}
