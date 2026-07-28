@@ -37,7 +37,7 @@ const PATTERNS: Array<{ label: string; color: string; match: (k: string) => bool
   { label: "Attendance",         color: "#38bdf8", match: k => k === "attendanceRecords" || k.startsWith("attendance_") || k.startsWith("att_") },
   { label: "Faculty",            color: "#f472b6", match: k => k === "attendx_faculty" || k.startsWith("faculty_") },
   { label: "Timetable",          color: "#fb923c", match: k => k.includes("timetable") || k.includes("timetableData") || k === "custom_timetable" },
-  { label: "Profile & Settings", color: "#fbbf24", match: k => ["user","setupData","animationLevel","app-theme-mode","soundsEnabled","snd_masterVol","snd_uiVol","snd_sfxVol","session","autoLogoutTimeout","ai_companion_type","attendx_favorites","notifications_enabled","fcm_token","pinSkippedOnSetup","userPin"].includes(k) },
+  { label: "Profile & Settings", color: "#fbbf24", match: k => ["user","setupData","animationLevel","app-theme-mode","soundsEnabled","snd_masterVol","snd_uiVol","snd_sfxVol","session","autoLogoutTimeout","ai_companion_type","attendx_favorites","notifications_enabled","fcm_token","pinSkippedOnSetup","userPin","rememberMe"].includes(k) },
   { label: "App Cache",          color: "#4ade80", match: k => k.startsWith("wa_") || k === "webauthn_credential" || k.startsWith("lastCache") || k.startsWith("cache_") },
 ];
 
