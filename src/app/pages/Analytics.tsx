@@ -436,7 +436,8 @@ export function Analytics() {
       {/* Header */}
       <motion.div
         initial={{ opacity: 0, y: -20 }}
-        animate={{ opacity: 1, y: 0 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true }}
       >
         <div className="flex items-center justify-between mb-2">
           <div>
@@ -478,7 +479,8 @@ export function Analytics() {
       {/* Filter Tabs */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true }}
         className="flex gap-2 overflow-x-auto pb-2"
       >
         {(["today", "yesterday", "week", "month", "all"] as FilterType[]).map((f) => (
@@ -502,7 +504,8 @@ export function Analytics() {
       {/* Summary Cards */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, margin: "-20px" }}
         transition={{ delay: 0.1 }}
         className="grid grid-cols-2 md:grid-cols-4 gap-3"
       >
@@ -535,8 +538,9 @@ export function Analytics() {
       {/* Attendance Heatmap */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.2 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, margin: "-20px" }}
+        transition={{ delay: 0.15 }}
         className="glass-strong rounded-2xl p-6"
       >
         <h3 className="text-lg font-semibold text-white mb-4">Monthly Attendance Heatmap</h3>
@@ -564,8 +568,9 @@ export function Analytics() {
       {/* Attendance Trend Chart */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.3 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, margin: "-20px" }}
+        transition={{ delay: 0.15 }}
         className="glass-strong rounded-2xl p-6"
       >
         <h3 className="text-lg font-semibold text-white mb-4">Attendance Trend</h3>
@@ -625,8 +630,9 @@ export function Analytics() {
       {/* Daily Breakdown */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.3 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, margin: "-20px" }}
+        transition={{ delay: 0.15 }}
         className="glass-strong rounded-2xl p-6"
       >
         <h3 className="text-lg font-semibold text-white mb-4">Daily Breakdown</h3>
@@ -688,8 +694,9 @@ export function Analytics() {
       {topPerformers.length > 0 && (
         <motion.div
           initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.4 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, margin: "-20px" }}
+          transition={{ delay: 0.15 }}
           className="glass-strong rounded-2xl p-6"
         >
           <h3 className="text-lg font-semibold text-white mb-4">Top Performers</h3>
@@ -698,8 +705,9 @@ export function Analytics() {
               <motion.div
                 key={`top-${student.rollNo}-${index}`}
                 initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.1 * index }}
+                whileInView={{ opacity: 1, x: 0 }}
+                viewport={{ once: true }}
+                transition={{ delay: 0.08 * index }}
                 className="flex items-center justify-between p-3 bg-white/5 rounded-xl"
               >
                 <div className="flex items-center gap-3">
@@ -725,8 +733,9 @@ export function Analytics() {
       {lowAttendance.length > 0 && (
         <motion.div
           initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.5 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, margin: "-20px" }}
+          transition={{ delay: 0.15 }}
           className="glass-strong rounded-2xl p-6 border-2 border-red-500/30"
         >
           <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
@@ -738,8 +747,9 @@ export function Analytics() {
               <motion.div
                 key={`low-${student.rollNo}-${index}`}
                 initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.1 * index }}
+                whileInView={{ opacity: 1, x: 0 }}
+                viewport={{ once: true }}
+                transition={{ delay: 0.08 * index }}
                 className="flex items-center justify-between p-3 bg-red-500/10 rounded-xl"
               >
                 <div>
@@ -760,8 +770,9 @@ export function Analytics() {
       {bestWorstDay && (
         <motion.div
           initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.55 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, margin: "-20px" }}
+          transition={{ delay: 0.15 }}
           className="glass-strong rounded-2xl p-6"
         >
           <div className="flex items-center gap-2 mb-4">
@@ -772,8 +783,9 @@ export function Analytics() {
             {/* Best */}
             <motion.div
               initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.6 }}
+              whileInView={{ opacity: 1, scale: 1 }}
+              viewport={{ once: true }}
+              transition={{ delay: 0.1 }}
               className="rounded-2xl p-4 relative overflow-hidden"
               style={{ background: "linear-gradient(135deg, rgba(74,222,128,0.15), rgba(74,222,128,0.05))", border: "1px solid rgba(74,222,128,0.3)" }}
             >
@@ -789,8 +801,9 @@ export function Analytics() {
             {/* Worst */}
             <motion.div
               initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.65 }}
+              whileInView={{ opacity: 1, scale: 1 }}
+              viewport={{ once: true }}
+              transition={{ delay: 0.15 }}
               className="rounded-2xl p-4 relative overflow-hidden"
               style={{ background: "linear-gradient(135deg, rgba(248,113,113,0.15), rgba(248,113,113,0.05))", border: "1px solid rgba(248,113,113,0.3)" }}
             >
@@ -811,7 +824,8 @@ export function Analytics() {
       {stats.attendanceDays > 0 && (
         <motion.div
           initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, margin: "-20px" }}
           className="glass-strong rounded-2xl p-5"
         >
           <h3 className="text-lg font-semibold text-white mb-4">Class Performance Radar</h3>
@@ -913,8 +927,9 @@ function FacultyDonutSection() {
   return (
     <motion.div
       initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.2 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-20px" }}
+      transition={{ delay: 0.15 }}
       className="glass-strong rounded-2xl p-6"
     >
       <h3 className="text-lg font-semibold text-white mb-4">Faculty Distribution</h3>
@@ -942,7 +957,8 @@ function StatCard({ label, value, color, icon: Icon }: any) {
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.9 }}
-      animate={{ opacity: 1, scale: 1 }}
+      whileInView={{ opacity: 1, scale: 1 }}
+      viewport={{ once: true }}
       whileHover={{ scale: 1.03 }}
       className="glass-strong rounded-2xl p-4"
     >
@@ -970,7 +986,8 @@ function HeatmapCell({ data, index }: { data: any; index: number }) {
     <div className="relative">
       <motion.div
         initial={{ opacity: 0, scale: 0 }}
-        animate={{ opacity: 1, scale: 1 }}
+        whileInView={{ opacity: 1, scale: 1 }}
+        viewport={{ once: true }}
         transition={{ delay: index * 0.01 }}
         whileHover={{ scale: 1.1 }}
         whileTap={{ scale: 0.95 }}
