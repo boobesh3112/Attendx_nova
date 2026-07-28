@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router";
 import { motion, AnimatePresence, useAnimationControls } from "motion/react";
-import { Eye, EyeOff, Check, X, ChevronLeft, ChevronRight, User, Mail, Building2, BookOpen, GraduationCap, Lock, Hash, Palette, Sparkles, Edit3, PartyPopper, Bot, Zap, Phone } from "lucide-react";
+import { Eye, EyeOff, Check, X, ChevronLeft, ChevronRight, User, Mail, Building2, BookOpen, GraduationCap, Lock, Hash, Palette, Sparkles, Edit3, PartyPopper, Bot, Zap, Phone, MousePointer } from "lucide-react";
 import { toast } from "sonner";
 import { validatePin, getPinStrengthColor, getPinStrengthBg, getPinStrengthWidth } from "../utils/pinStrength";
 import { companionManager } from "../utils/aiCompanion";
 import type { CompanionType } from "../utils/aiCompanion";
+import { cursorSystem, CURSOR_OPTIONS, type CursorType } from "../utils/cursorSystem";
 import { PatternLock } from "../components/PatternLock";
 import { NumericKeypad } from "../components/NumericKeypad";
 import confetti from "canvas-confetti";
@@ -47,6 +48,7 @@ interface FormData {
   companion: CompanionType;
   animationQuality: "off" | "balanced" | "high";
   theme: "dark" | "light" | "amoled";
+  cursorStyle: CursorType;
 }
 
 const INITIAL_DATA: FormData = {
@@ -68,6 +70,7 @@ const INITIAL_DATA: FormData = {
   companion: "male",
   animationQuality: "high",
   theme: "dark",
+  cursorStyle: cursorSystem.get(),
 };
 
 // 7 steps total
@@ -754,6 +757,50 @@ function StepPreferences({ data, onChange }: {
           ))}
         </div>
       </div>
+
+      {/* Custom Cursor */}
+      <div>
+        <p className="text-white/60 text-sm font-medium mb-3 flex items-center gap-2">
+          <MousePointer size={15} className="text-purple-400" /> Custom Cursor Style
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {CURSOR_OPTIONS.map((c) => {
+            const isSelected = data.cursorStyle === c.id;
+            return (
+              <motion.button
+                key={c.id}
+                type="button"
+                whileTap={{ scale: 0.96 }}
+                onClick={() => {
+                  onChange("cursorStyle", c.id);
+                  cursorSystem.set(c.id);
+                  haptics.light();
+                  sounds.playClick();
+                }}
+                className={`p-2.5 rounded-xl text-left transition-all flex items-center gap-2.5 relative overflow-hidden ${
+                  isSelected
+                    ? "bg-purple-500/20 border-2 border-purple-400/80 shadow-md shadow-purple-500/10"
+                    : "glass border border-white/10 hover:bg-white/10 text-white/70"
+                }`}
+              >
+                <span className="text-xl shrink-0">{c.emoji}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <p className={`text-xs font-semibold truncate ${isSelected ? "text-white" : "text-white/90"}`}>{c.name}</p>
+                    <span className="px-1 py-0.2 rounded text-[8px] font-medium bg-white/10 text-purple-300 shrink-0">{c.badge}</span>
+                  </div>
+                  <p className="text-[10px] text-white/45 truncate mt-0.5">{c.desc}</p>
+                </div>
+                {isSelected && (
+                  <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="w-4 h-4 rounded-full bg-purple-400 flex items-center justify-center shrink-0">
+                    <Check size={10} className="text-black" strokeWidth={3} />
+                  </motion.div>
+                )}
+              </motion.button>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }
@@ -879,6 +926,7 @@ function StepConfirmation({
         { label: "Companion",  value: { male: "Alex 🧑", female: "Aria 👩", robot: "Cypher 🤖", minimal: "Dot ⚫", none: "None" }[data.companion] },
         { label: "Animation",  value: { off: "Off", balanced: "Balanced", high: "High" }[data.animationQuality] },
         { label: "Theme",      value: { dark: "Dark 🌙", light: "Light ☀️", amoled: "AMOLED ⚫" }[data.theme] },
+        { label: "Cursor",     value: CURSOR_OPTIONS.find(c => c.id === data.cursorStyle)?.name || "Default Trail" },
       ],
     },
   ];
@@ -1249,6 +1297,7 @@ export function SignUp() {
       companion:            data.companion,
       animationQuality:     data.animationQuality,
       theme:                data.theme,
+      cursorStyle:          data.cursorStyle,
       // Legal acceptance (required)
       acceptedTerms:        true,
       acceptedPrivacyPolicy: true,
@@ -1277,6 +1326,7 @@ export function SignUp() {
     animationMode.set(data.animationQuality);
     themeSystem.setTheme(data.theme);
     companionManager.setCompanion(data.companion);
+    cursorSystem.set(data.cursorStyle);
 
     // ✅ Mark setup complete and session active — FIXES the reset bug
     localStorage.setItem("setupComplete", "true");
