@@ -229,7 +229,8 @@ export function AttendanceCalendar() {
       {/* Header & Controls */}
       <motion.div
         initial={{ opacity: 0, y: -15 }}
-        animate={{ opacity: 1, y: 0 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true }}
         className="flex flex-col sm:flex-row sm:items-center justify-between gap-4"
       >
         <div className="flex items-center gap-3">
@@ -291,12 +292,18 @@ export function AttendanceCalendar() {
         {/* Left Column: Calendar Grid (7 cols on LG) */}
         <motion.div
           initial={{ opacity: 0, y: 15 }}
-          animate={{ opacity: 1, y: 0 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, margin: "-20px" }}
           transition={{ delay: 0.1 }}
           className="lg:col-span-7 space-y-4"
         >
           {/* Month Header Navigation */}
-          <div className="glass-strong rounded-2xl p-4 flex items-center justify-between border border-white/10">
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            className="glass-strong rounded-2xl p-4 flex items-center justify-between border border-white/10"
+          >
             <h2 className="text-lg font-bold text-white flex items-center gap-2">
               {format(currentMonth, "MMMM yyyy")}
             </h2>
@@ -318,7 +325,7 @@ export function AttendanceCalendar() {
                 <ChevronRight size={18} />
               </motion.button>
             </div>
-          </div>
+          </motion.div>
 
           {/* Days of Week Bar */}
           <div className="grid grid-cols-7 gap-1 text-center font-semibold text-xs text-white/60 py-2">
@@ -358,6 +365,9 @@ export function AttendanceCalendar() {
               return (
                 <motion.button
                   key={formattedKey}
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  whileInView={{ opacity: 1, scale: 1 }}
+                  viewport={{ once: true }}
                   whileTap={{ scale: 0.92 }}
                   onClick={() => handleSelectDate(day)}
                   className={`relative aspect-square p-1.5 rounded-2xl flex flex-col items-center justify-between transition-all border ${
