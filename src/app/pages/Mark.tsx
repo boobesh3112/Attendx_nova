@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef, forwardRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { CircleCheck as CheckCircle, Circle as XCircle, Briefcase, Coffee, MoveHorizontal as MoreHorizontal, Save, Lock, Clock as Unlock, MessageCircle, CircleAlert as AlertCircle, BookOpen, Clock, SlidersHorizontal, X, ArrowUpDown } from "lucide-react";
+import { CircleCheck as CheckCircle, Circle as XCircle, Briefcase, Coffee, MoveHorizontal as MoreHorizontal, Save, Lock, Clock as Unlock, MessageCircle, CircleAlert as AlertCircle, BookOpen, Clock, SlidersHorizontal, X, ArrowUpDown, Mail } from "lucide-react";
 import { AnimatedIcon } from "../components/AnimatedIcon";
 import { toast } from "sonner";
 import { storage } from "../utils/storage";
@@ -12,6 +12,7 @@ import { pushNotifications } from "../utils/pushNotifications";
 import { activityLog } from "../utils/activityLog";
 import { SuccessCheckmark } from "../components/SuccessCheckmark";
 import { timeRange12h } from "../utils/timeFormat";
+import { generateAttendanceReportEmail } from "../utils/emailReportGenerator";
 
 type AttendanceStatus = "present" | "absent" | "onduty" | "leave" | "other";
 
@@ -244,6 +245,45 @@ export function Mark() {
     haptics.medium(); sounds.playNotification();
   };
 
+  const handleSendEmailReport = () => {
+    if (Object.keys(attendance).length === 0) {
+      toast.error("Please mark attendance for at least one student first.");
+      haptics.error(); sounds.playError();
+      return;
+    }
+
+    const setupData = JSON.parse(localStorage.getItem("setupData") || "{}");
+    const user = storage.getUser() || {};
+    const tutorEmail = setupData.tutorEmail || user.email || "";
+    const currentPeriod = timetableEngine.getCurrentPeriod();
+
+    const reportData = generateAttendanceReportEmail({
+      dateStr: today,
+      className: setupData.className || "",
+      department: setupData.department || "",
+      semester: setupData.semester || "",
+      section: setupData.section || "",
+      collegeName: setupData.collegeName || "",
+      tutorName: setupData.tutorName || "",
+      tutorEmail,
+      senderName: user.name || setupData.name || "Class Representative",
+      senderRole: user.role || setupData.role || "Class Representative",
+      students,
+      attendanceMap: attendance,
+      currentPeriodName: currentPeriod?.period || "",
+      currentSubject: currentPeriod?.subject || "",
+    });
+
+    const mailtoUrl = `mailto:${encodeURIComponent(tutorEmail)}?subject=${encodeURIComponent(reportData.subject)}&body=${encodeURIComponent(reportData.plainText)}`;
+    
+    window.location.href = mailtoUrl;
+
+    toast.success("Opening default email client with auto-composed report...");
+    sounds.playNotification();
+    haptics.medium();
+    activityLog.add("email_report_sent", `Daily attendance report prepared for email`);
+  };
+
   // ── Sorted + filtered list ──────────────────────────────────────────────────
 
   const filteredSorted = useMemo(() => {
@@ -412,7 +452,7 @@ export function Mark() {
         )}
       </div>
 
-      {/* WhatsApp FAB */}
+      {/* WhatsApp / Email FAB */}
       <AnimatePresence>
         {shouldShowWhatsAppReminder && (
           <motion.div initial={{ scale: 0, opacity: 0, y: 20 }} animate={{ scale: 1, opacity: 1, y: 0 }}
@@ -424,7 +464,7 @@ export function Mark() {
                 ☕ Break time — Send report!
               </motion.div>
             )}
-            <SendReportMenu onWhatsApp={() => handleWhatsApp(false)} onWhatsAppBusiness={() => handleWhatsApp(true)} />
+            <SendReportMenu onWhatsApp={() => handleWhatsApp(false)} onEmail={handleSendEmailReport} />
           </motion.div>
         )}
       </AnimatePresence>
@@ -479,7 +519,7 @@ export function Mark() {
 
 // ─── SendReportMenu ───────────────────────────────────────────────────────────
 
-function SendReportMenu({ onWhatsApp, onWhatsAppBusiness }: { onWhatsApp: () => void; onWhatsAppBusiness: () => void }) {
+function SendReportMenu({ onWhatsApp, onEmail }: { onWhatsApp: () => void; onEmail: () => void }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="relative flex flex-col items-end gap-2">
@@ -488,24 +528,24 @@ function SendReportMenu({ onWhatsApp, onWhatsAppBusiness }: { onWhatsApp: () => 
           <motion.div initial={{ opacity: 0, scale: 0.8, y: 10 }} animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.8, y: 10 }} className="flex flex-col items-end gap-2">
             <motion.button whileTap={{ scale: 0.95 }} onClick={() => { onWhatsApp(); setOpen(false); }}
-              className="flex items-center gap-2 bg-green-500 text-white px-4 py-2.5 rounded-2xl shadow-xl font-medium text-sm">
+              className="flex items-center gap-2 bg-green-500 hover:bg-green-600 text-white px-4 py-2.5 rounded-2xl shadow-xl font-medium text-sm transition-all">
               <AnimatedIcon icon={MessageCircle} size={16} anim="signal" /> WhatsApp
             </motion.button>
-            <motion.button whileTap={{ scale: 0.95 }} onClick={() => { onWhatsAppBusiness(); setOpen(false); }}
-              className="flex items-center gap-2 bg-green-700 text-white px-4 py-2.5 rounded-2xl shadow-xl font-medium text-sm">
-              <AnimatedIcon icon={MessageCircle} size={16} anim="signal" /> WA Business
+            <motion.button whileTap={{ scale: 0.95 }} onClick={() => { onEmail(); setOpen(false); }}
+              className="flex items-center gap-2 bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white px-4 py-2.5 rounded-2xl shadow-xl shadow-indigo-500/30 font-medium text-sm transition-all border border-indigo-400/30">
+              <AnimatedIcon icon={Mail} size={16} anim="signal" /> Email Report
             </motion.button>
           </motion.div>
         )}
       </AnimatePresence>
       <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={() => setOpen(!open)}
-        className="w-14 h-14 bg-gradient-to-br from-green-500 to-green-600 text-white rounded-full shadow-2xl shadow-green-500/50 flex items-center justify-center relative">
+        className="w-14 h-14 bg-gradient-to-br from-indigo-500 via-purple-600 to-green-500 text-white rounded-full shadow-2xl shadow-indigo-500/40 flex items-center justify-center relative border border-white/20">
         <motion.div animate={{ rotate: open ? 45 : 0 }} transition={{ duration: 0.2 }}>
           <AnimatedIcon icon={MessageCircle} size={24} anim={open ? "none" : "signal"} />
         </motion.div>
         {!open && (
           <motion.div animate={{ scale: [1, 1.4, 1], opacity: [0.5, 0, 0.5] }} transition={{ duration: 2.5, repeat: Infinity }}
-            className="absolute inset-0 rounded-full bg-green-400/40" />
+            className="absolute inset-0 rounded-full bg-indigo-400/40" />
         )}
       </motion.button>
     </div>
