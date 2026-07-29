@@ -245,7 +245,7 @@ export function Mark() {
     haptics.medium(); sounds.playNotification();
   };
 
-  const handleSendEmailReport = () => {
+  const handleEmailReport = (provider: "mailto" | "gmail" = "mailto") => {
     if (Object.keys(attendance).length === 0) {
       toast.error("Please mark attendance for at least one student first.");
       haptics.error(); sounds.playError();
@@ -255,33 +255,69 @@ export function Mark() {
     const setupData = JSON.parse(localStorage.getItem("setupData") || "{}");
     const user = storage.getUser() || {};
     const tutorEmail = setupData.tutorEmail || user.email || "";
-    const currentPeriod = timetableEngine.getCurrentPeriod();
 
-    const reportData = generateAttendanceReportEmail({
-      dateStr: today,
-      className: setupData.className || "",
-      department: setupData.department || "",
-      semester: setupData.semester || "",
-      section: setupData.section || "",
-      collegeName: setupData.collegeName || "",
-      tutorName: setupData.tutorName || "",
-      tutorEmail,
-      senderName: user.name || setupData.name || "Class Representative",
-      senderRole: user.role || setupData.role || "Class Representative",
-      students,
-      attendanceMap: attendance,
-      currentPeriodName: currentPeriod?.period || "",
-      currentSubject: currentPeriod?.subject || "",
-    });
+    const now = new Date();
+    const hours = now.getHours();
+    let greeting = hours < 12 ? "Good Morning" : hours < 17 ? "Good Afternoon" : "Good Evening";
+    const absentStudents = students.filter(s => attendance[s.id] === "absent");
+    const onDutyStudents = students.filter(s => attendance[s.id] === "onduty");
+    const presentStudents = students.filter(s => attendance[s.id] === "present");
 
-    const mailtoUrl = `mailto:${encodeURIComponent(tutorEmail)}?subject=${encodeURIComponent(reportData.subject)}&body=${encodeURIComponent(reportData.plainText)}`;
-    
-    window.location.href = mailtoUrl;
+    const className = setupData.className || [setupData.department, setupData.semester ? `Sem ${setupData.semester}` : "", setupData.section ? `Sec ${setupData.section}` : ""].filter(Boolean).join(" - ") || "Class";
+    const formattedDate = format(new Date(today), "dd MMMM yyyy");
 
-    toast.success("Opening default email client with auto-composed report...");
-    sounds.playNotification();
+    const subject = `Daily Attendance Report - ${className} (${formattedDate})`;
+
+    let message = `${greeting} Sir/Ma'am,\n\n`;
+    message += `Here is the daily attendance summary for ${className} on ${formattedDate}:\n\n`;
+    message += `Summary:\n`;
+    message += `• Present: ${presentStudents.length}\n`;
+    message += `• Absent: ${absentStudents.length}\n`;
+    message += `• On Duty: ${onDutyStudents.length}\n`;
+    message += `• Total Students: ${students.length}\n\n`;
+
+    message += `Today's Absentees:\n`;
+    if (absentStudents.length > 0) {
+      absentStudents.forEach((s, i) => { message += `${i + 1}. ${s.name} (${s.rollNo})\n`; });
+    } else {
+      message += "None (100% Attendance)\n";
+    }
+
+    if (onDutyStudents.length > 0) {
+      message += `\nOn Duty:\n`;
+      onDutyStudents.forEach((s, i) => { message += `${i + 1}. ${s.name} (${s.rollNo})\n`; });
+    }
+
+    const sender = user.name || setupData.name || "Class Representative";
+    message += `\nThank You,\n${sender}\nAttendX Nova`;
+
+    let url = "";
+    if (provider === "gmail") {
+      url = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(tutorEmail)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`;
+    } else {
+      url = `mailto:${encodeURIComponent(tutorEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`;
+    }
+
+    const a = document.createElement("a");
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      if (document.body.contains(a)) document.body.removeChild(a);
+    }, 300);
+
+    try {
+      navigator.clipboard.writeText(`Subject: ${subject}\n\n${message}`);
+      toast.success(provider === "gmail" ? "Opening Gmail Web... (Report copied to clipboard)" : "Opening Email app... (Report copied to clipboard)");
+    } catch {
+      toast.success("Opening Email app...");
+    }
+
     haptics.medium();
-    activityLog.add("email_report_sent", `Daily attendance report prepared for email`);
+    sounds.playNotification();
+    activityLog.add("email_report_sent", `Daily attendance report opened for email`);
   };
 
   // ── Sorted + filtered list ──────────────────────────────────────────────────
@@ -464,7 +500,10 @@ export function Mark() {
                 ☕ Break time — Send report!
               </motion.div>
             )}
-            <SendReportMenu onWhatsApp={() => handleWhatsApp(false)} onEmail={handleSendEmailReport} />
+            <SendReportMenu
+              onWhatsApp={() => handleWhatsApp(false)}
+              onEmail={(provider) => handleEmailReport(provider)}
+            />
           </motion.div>
         )}
       </AnimatePresence>
@@ -519,33 +558,72 @@ export function Mark() {
 
 // ─── SendReportMenu ───────────────────────────────────────────────────────────
 
-function SendReportMenu({ onWhatsApp, onEmail }: { onWhatsApp: () => void; onEmail: () => void }) {
+function SendReportMenu({
+  onWhatsApp,
+  onEmail,
+}: {
+  onWhatsApp: () => void;
+  onEmail: (provider: "mailto" | "gmail") => void;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <div className="relative flex flex-col items-end gap-2">
       <AnimatePresence>
         {open && (
-          <motion.div initial={{ opacity: 0, scale: 0.8, y: 10 }} animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.8, y: 10 }} className="flex flex-col items-end gap-2">
-            <motion.button whileTap={{ scale: 0.95 }} onClick={() => { onWhatsApp(); setOpen(false); }}
-              className="flex items-center gap-2 bg-green-500 hover:bg-green-600 text-white px-4 py-2.5 rounded-2xl shadow-xl font-medium text-sm transition-all">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.8, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.8, y: 10 }}
+            className="flex flex-col items-end gap-2"
+          >
+            <motion.button
+              whileTap={{ scale: 0.95 }}
+              onClick={() => {
+                onWhatsApp();
+                setOpen(false);
+              }}
+              className="flex items-center gap-2 bg-green-500 hover:bg-green-600 text-white px-4 py-2.5 rounded-2xl shadow-xl font-medium text-sm transition-all"
+            >
               <AnimatedIcon icon={MessageCircle} size={16} anim="signal" /> WhatsApp
             </motion.button>
-            <motion.button whileTap={{ scale: 0.95 }} onClick={() => { onEmail(); setOpen(false); }}
-              className="flex items-center gap-2 bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white px-4 py-2.5 rounded-2xl shadow-xl shadow-indigo-500/30 font-medium text-sm transition-all border border-indigo-400/30">
-              <AnimatedIcon icon={Mail} size={16} anim="signal" /> Email Report
+            <motion.button
+              whileTap={{ scale: 0.95 }}
+              onClick={() => {
+                onEmail("mailto");
+                setOpen(false);
+              }}
+              className="flex items-center gap-2 bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white px-4 py-2.5 rounded-2xl shadow-xl shadow-indigo-500/30 font-medium text-sm transition-all border border-indigo-400/30"
+            >
+              <AnimatedIcon icon={Mail} size={16} anim="signal" /> Mail App
+            </motion.button>
+            <motion.button
+              whileTap={{ scale: 0.95 }}
+              onClick={() => {
+                onEmail("gmail");
+                setOpen(false);
+              }}
+              className="flex items-center gap-2 bg-gradient-to-r from-red-500 to-pink-600 hover:from-red-600 hover:to-pink-700 text-white px-4 py-2.5 rounded-2xl shadow-xl shadow-red-500/30 font-medium text-sm transition-all border border-red-400/30"
+            >
+              <AnimatedIcon icon={Mail} size={16} anim="pulse" /> Gmail Web
             </motion.button>
           </motion.div>
         )}
       </AnimatePresence>
-      <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={() => setOpen(!open)}
-        className="w-14 h-14 bg-gradient-to-br from-indigo-500 via-purple-600 to-green-500 text-white rounded-full shadow-2xl shadow-indigo-500/40 flex items-center justify-center relative border border-white/20">
+      <motion.button
+        whileHover={{ scale: 1.05 }}
+        whileTap={{ scale: 0.95 }}
+        onClick={() => setOpen(!open)}
+        className="w-14 h-14 bg-gradient-to-br from-indigo-500 via-purple-600 to-green-500 text-white rounded-full shadow-2xl shadow-indigo-500/40 flex items-center justify-center relative border border-white/20"
+      >
         <motion.div animate={{ rotate: open ? 45 : 0 }} transition={{ duration: 0.2 }}>
           <AnimatedIcon icon={MessageCircle} size={24} anim={open ? "none" : "signal"} />
         </motion.div>
         {!open && (
-          <motion.div animate={{ scale: [1, 1.4, 1], opacity: [0.5, 0, 0.5] }} transition={{ duration: 2.5, repeat: Infinity }}
-            className="absolute inset-0 rounded-full bg-indigo-400/40" />
+          <motion.div
+            animate={{ scale: [1, 1.4, 1], opacity: [0.5, 0, 0.5] }}
+            transition={{ duration: 2.5, repeat: Infinity }}
+            className="absolute inset-0 rounded-full bg-indigo-400/40"
+          />
         )}
       </motion.button>
     </div>
