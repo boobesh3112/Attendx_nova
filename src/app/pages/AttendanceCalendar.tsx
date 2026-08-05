@@ -17,6 +17,9 @@ import {
   BookOpen,
   X,
   Sparkles,
+  FileSpreadsheet,
+  FileText,
+  Download,
 } from "lucide-react";
 import {
   format,
@@ -39,6 +42,7 @@ import { storage } from "../utils/storage";
 import { facultyStorage } from "../utils/facultyStorage";
 import { sounds } from "../utils/sounds";
 import { haptics } from "../utils/haptics";
+import { exportDailyAttendanceCSV, exportDailyAttendancePDF, getReportMetadata } from "../utils/dailyReportExporter";
 
 type StatusTab = "all" | "present" | "absent" | "onduty" | "leave";
 
@@ -223,6 +227,36 @@ export function AttendanceCalendar() {
       return matchesStatus && matchesSearch;
     });
   }, [dayStats, statusFilter, searchQuery]);
+
+  const handleExportSelectedDateCSV = () => {
+    if (!dateKey || !dayStats) return;
+    const meta = getReportMetadata();
+    const attendanceMap: Record<string, any> = {};
+    dayStats.students.forEach((s: any) => {
+      attendanceMap[s.id] = s.status;
+    });
+    exportDailyAttendanceCSV({
+      dateStr: dateKey,
+      students: dayStats.students,
+      attendanceMap,
+      ...meta,
+    });
+  };
+
+  const handleExportSelectedDatePDF = () => {
+    if (!dateKey || !dayStats) return;
+    const meta = getReportMetadata();
+    const attendanceMap: Record<string, any> = {};
+    dayStats.students.forEach((s: any) => {
+      attendanceMap[s.id] = s.status;
+    });
+    exportDailyAttendancePDF({
+      dateStr: dateKey,
+      students: dayStats.students,
+      attendanceMap,
+      ...meta,
+    });
+  };
 
   return (
     <div className="min-h-screen p-4 md:p-6 space-y-6 pb-28 text-white">
@@ -535,6 +569,22 @@ export function AttendanceCalendar() {
                           {dayStats.ondutyPct}%
                         </p>
                       </div>
+                    </div>
+
+                    {/* Export Actions for Selected Day */}
+                    <div className="flex items-center gap-2 pt-1">
+                      <button
+                        onClick={handleExportSelectedDateCSV}
+                        className="flex-1 py-2 px-3 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all"
+                      >
+                        <FileSpreadsheet size={15} /> Export CSV
+                      </button>
+                      <button
+                        onClick={handleExportSelectedDatePDF}
+                        className="flex-1 py-2 px-3 bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/30 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all"
+                      >
+                        <FileText size={15} /> Export PDF
+                      </button>
                     </div>
 
                     {/* Filter Tabs & Search Bar */}
