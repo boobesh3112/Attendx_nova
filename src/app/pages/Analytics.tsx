@@ -5,7 +5,7 @@
   import { AnimatedIcon } from "../components/AnimatedIcon";
   import { DonutChart } from "../components/DonutChart";
   import { facultyStorage } from "../utils/facultyStorage";
-  import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line, PieChart, Pie, Cell } from "recharts";
+  import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line, PieChart, Pie, Cell, AreaChart, Area, ReferenceLine } from "recharts";
   import { storage } from "../utils/storage";
   import { sounds } from "../utils/sounds";
   import { haptics } from "../utils/haptics";
@@ -282,6 +282,81 @@
         { label: "Engagement", value: Math.min(100, Math.round((students.length / Math.max(1, students.length)) * attendance)) },
       ];
     }, [stats, topPerformers, lowAttendance, students]);
+
+    // Past 30 Days Monthly Attendance Trend
+    const monthly30DaysData = useMemo(() => {
+      const today = new Date();
+      const past30Days = eachDayOfInterval({
+        start: subDays(today, 29),
+        end: today,
+      });
+
+      let markedDaysCount = 0;
+      let totalPctSum = 0;
+      let highestPercentage = 0;
+      let lowestPercentage = 100;
+      let totalSessions = 0;
+
+      const data = past30Days.map((dateObj, idx) => {
+        const dateStr = format(dateObj, "yyyy-MM-dd");
+        const displayDate = format(dateObj, "dd MMM");
+        const shortDay = format(dateObj, "EEE");
+        const fullDisplay = format(dateObj, "EEEE, MMMM d, yyyy");
+        const dayData = attendanceData[dateStr];
+
+        let present = 0;
+        let absent = 0;
+        let onduty = 0;
+        let total = 0;
+
+        if (dayData && Array.isArray(dayData.records) && dayData.records.length > 0) {
+          totalSessions++;
+          dayData.records.forEach((r: any) => {
+            total++;
+            if (r.status === "present") present++;
+            else if (r.status === "absent") absent++;
+            else if (r.status === "onduty") onduty++;
+          });
+        }
+
+        const percentage = total > 0 ? Math.round(((present + onduty) / total) * 100) : 0;
+        const hasData = total > 0;
+
+        if (hasData) {
+          markedDaysCount++;
+          totalPctSum += percentage;
+          if (percentage > highestPercentage) highestPercentage = percentage;
+          if (percentage < lowestPercentage) lowestPercentage = percentage;
+        }
+
+        return {
+          id: `m30-${dateStr}-${idx}`,
+          name: `m30-${idx}`,
+          dateStr,
+          displayDate,
+          shortDay,
+          fullDisplay,
+          percentage,
+          present,
+          absent,
+          onduty,
+          total,
+          hasData,
+        };
+      });
+
+      const avgPct = markedDaysCount > 0 ? Math.round(totalPctSum / markedDaysCount) : 0;
+      if (markedDaysCount === 0) lowestPercentage = 0;
+
+      return {
+        trendData: data,
+        avgPct,
+        highestPercentage,
+        lowestPercentage,
+        markedDaysCount,
+        totalSessions,
+      };
+    }, [attendanceData]);
 
     const generatePDF = () => {
       const doc = new jsPDF();
@@ -619,6 +694,158 @@
               <div className="w-4 h-4 rounded bg-red-500" />
               <span>Low (&lt;75%)</span>
             </div>
+          </div>
+        </motion.div>
+
+        {/* Monthly Attendance Overview (Past 30 Days) */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, margin: "-20px" }}
+          transition={{ delay: 0.15 }}
+          className="glass-strong rounded-2xl p-6 space-y-4 border border-white/10"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                <BarChart3 size={22} />
+              </div>
+              <div>
+                <h3 className="text-lg font-semibold text-white flex items-center gap-2">
+                  Monthly Attendance Overview
+                  <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30 font-semibold">
+                    Past 30 Days
+                  </span>
+                </h3>
+                <p className="text-xs text-white/60">Attendance percentage trends over the past 30 days</p>
+              </div>
+            </div>
+
+            {/* Quick Metrics Chips */}
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <div className="px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 flex items-center gap-1.5">
+                <span className="text-white/60">30D Avg:</span>
+                <span className={`font-bold ${monthly30DaysData.avgPct >= 75 ? "text-emerald-400" : "text-amber-400"}`}>
+                  {monthly30DaysData.avgPct}%
+                </span>
+              </div>
+              <div className="px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 flex items-center gap-1.5">
+                <span className="text-white/60">Peak:</span>
+                <span className="font-bold text-indigo-400">{monthly30DaysData.highestPercentage}%</span>
+              </div>
+              <div className="px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 flex items-center gap-1.5">
+                <span className="text-white/60">Active Days:</span>
+                <span className="font-bold text-purple-300">{monthly30DaysData.markedDaysCount} / 30</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Recharts Line Graph for 30-day Trend */}
+          <div className="w-full h-72 pt-2">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={monthly30DaysData.trendData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="monthlyAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#8b5cf6" stopOpacity={0.4} />
+                    <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0.0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
+                <XAxis
+                  dataKey="displayDate"
+                  stroke="rgba(255,255,255,0.5)"
+                  tick={{ fontSize: 11 }}
+                  interval={3}
+                />
+                <YAxis
+                  stroke="rgba(255,255,255,0.5)"
+                  domain={[0, 100]}
+                  tick={{ fontSize: 11 }}
+                  tickFormatter={(v) => `${v}%`}
+                />
+                <Tooltip
+                  content={({ active, payload }) => {
+                    if (active && payload && payload.length) {
+                      const data = payload[0].payload;
+                      return (
+                        <div className="bg-slate-900/95 border border-purple-500/30 p-3 rounded-xl shadow-2xl backdrop-blur-md text-xs space-y-1.5 min-w-[170px]">
+                          <p className="font-bold text-white border-b border-white/10 pb-1">{data.fullDisplay}</p>
+                          {data.hasData ? (
+                            <>
+                              <div className="flex justify-between items-center">
+                                <span className="text-white/70">Attendance Rate:</span>
+                                <span className={`font-bold ${data.percentage >= 75 ? "text-emerald-400" : "text-rose-400"}`}>
+                                  {data.percentage}%
+                                </span>
+                              </div>
+                              <div className="flex justify-between items-center text-[11px] text-white/60">
+                                <span>Present / On Duty:</span>
+                                <span className="text-emerald-300 font-semibold">{data.present + data.onduty}</span>
+                              </div>
+                              <div className="flex justify-between items-center text-[11px] text-white/60">
+                                <span>Absent:</span>
+                                <span className="text-rose-300 font-semibold">{data.absent}</span>
+                              </div>
+                              <div className="flex justify-between items-center text-[11px] text-white/60">
+                                <span>Total Students:</span>
+                                <span className="text-white font-semibold">{data.total}</span>
+                              </div>
+                            </>
+                          ) : (
+                            <p className="text-amber-400/80 italic text-[11px]">No attendance logged on this date</p>
+                          )}
+                        </div>
+                      );
+                    }
+                    return null;
+                  }}
+                />
+                <ReferenceLine
+                  y={75}
+                  stroke="#ef4444"
+                  strokeDasharray="4 4"
+                  label={{ value: "75% Target", fill: "#f87171", fontSize: 10, position: "insideBottomRight" }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="percentage"
+                  stroke="#a78bfa"
+                  strokeWidth={3}
+                  fill="url(#monthlyAreaGrad)"
+                  dot={(props: any) => {
+                    const { cx, cy, payload } = props;
+                    if (!payload.hasData) return <circle key={payload.id} cx={cx} cy={cy} r={2} fill="rgba(255,255,255,0.2)" />;
+                    return (
+                      <circle
+                        key={payload.id}
+                        cx={cx}
+                        cy={cy}
+                        r={4}
+                        fill={payload.percentage >= 75 ? "#10b981" : "#ef4444"}
+                        stroke="#ffffff"
+                        strokeWidth={1.5}
+                      />
+                    );
+                  }}
+                  activeDot={{ r: 6, stroke: "#ffffff", strokeWidth: 2 }}
+                  isAnimationActive
+                  animationDuration={1200}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="flex flex-wrap items-center justify-between text-[11px] text-white/50 pt-2 border-t border-white/5 gap-2">
+            <div className="flex items-center gap-4">
+              <span className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" /> ≥75% Target
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-rose-500 inline-block" /> &lt;75% Low
+              </span>
+            </div>
+            <span className="flex items-center gap-1">
+              <span className="w-3 border-t border-dashed border-rose-500 inline-block" /> 75% Academic Requirement
+            </span>
           </div>
         </motion.div>
 
