@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef, forwardRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { CircleCheck as CheckCircle, Circle as XCircle, Briefcase, Coffee, MoveHorizontal as MoreHorizontal, Save, Lock, Clock as Unlock, MessageCircle, CircleAlert as AlertCircle, BookOpen, Clock, SlidersHorizontal, X, ArrowUpDown, Mail } from "lucide-react";
+import { CircleCheck as CheckCircle, Circle as XCircle, Briefcase, Coffee, MoveHorizontal as MoreHorizontal, Save, Lock, Clock as Unlock, MessageCircle, CircleAlert as AlertCircle, BookOpen, Clock, SlidersHorizontal, X, ArrowUpDown, Mail, FileSpreadsheet, FileText, Download } from "lucide-react";
 import { AnimatedIcon } from "../components/AnimatedIcon";
 import { toast } from "sonner";
 import { storage } from "../utils/storage";
@@ -13,6 +13,7 @@ import { activityLog } from "../utils/activityLog";
 import { SuccessCheckmark } from "../components/SuccessCheckmark";
 import { timeRange12h } from "../utils/timeFormat";
 import { generateAttendanceReportEmail } from "../utils/emailReportGenerator";
+import { exportDailyAttendanceCSV, exportDailyAttendancePDF, getReportMetadata } from "../utils/dailyReportExporter";
 
 type AttendanceStatus = "present" | "absent" | "onduty" | "leave" | "other";
 
@@ -320,6 +321,36 @@ export function Mark() {
     activityLog.add("email_report_sent", `Daily attendance report opened for email`);
   };
 
+  const handleExportCSV = () => {
+    if (Object.keys(attendance).length === 0) {
+      toast.error("Please mark attendance for at least one student first.");
+      haptics.error(); sounds.playError();
+      return;
+    }
+    const meta = getReportMetadata();
+    exportDailyAttendanceCSV({
+      dateStr: today,
+      students,
+      attendanceMap: attendance,
+      ...meta,
+    });
+  };
+
+  const handleExportPDF = () => {
+    if (Object.keys(attendance).length === 0) {
+      toast.error("Please mark attendance for at least one student first.");
+      haptics.error(); sounds.playError();
+      return;
+    }
+    const meta = getReportMetadata();
+    exportDailyAttendancePDF({
+      dateStr: today,
+      students,
+      attendanceMap: attendance,
+      ...meta,
+    });
+  };
+
   // ── Sorted + filtered list ──────────────────────────────────────────────────
 
   const filteredSorted = useMemo(() => {
@@ -438,6 +469,37 @@ export function Mark() {
         </motion.button>
       </motion.div>
 
+      {/* Export Daily Report Bar */}
+      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.08 }} className="glass-strong rounded-2xl p-3 border border-white/10 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 pl-1">
+          <AnimatedIcon icon={Download} size={18} iconCls="text-indigo-400" anim="bounce" />
+          <div>
+            <p className="text-xs font-bold text-white">Daily Report Export</p>
+            <p className="text-[10px] text-white/50">Save or share official records</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <motion.button
+            whileHover={{ scale: 1.03 }}
+            whileTap={{ scale: 0.96 }}
+            onClick={handleExportCSV}
+            className="px-3 py-1.5 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all"
+          >
+            <FileSpreadsheet size={14} />
+            <span>CSV</span>
+          </motion.button>
+          <motion.button
+            whileHover={{ scale: 1.03 }}
+            whileTap={{ scale: 0.96 }}
+            onClick={handleExportPDF}
+            className="px-3 py-1.5 bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/30 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all"
+          >
+            <FileText size={14} />
+            <span>PDF</span>
+          </motion.button>
+        </div>
+      </motion.div>
+
       {/* Search + Sort bar */}
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="space-y-2">
         <div className="flex gap-2">
@@ -503,6 +565,8 @@ export function Mark() {
             <SendReportMenu
               onWhatsApp={() => handleWhatsApp(false)}
               onEmail={(provider) => handleEmailReport(provider)}
+              onExportCSV={handleExportCSV}
+              onExportPDF={handleExportPDF}
             />
           </motion.div>
         )}
@@ -561,9 +625,13 @@ export function Mark() {
 function SendReportMenu({
   onWhatsApp,
   onEmail,
+  onExportCSV,
+  onExportPDF,
 }: {
   onWhatsApp: () => void;
   onEmail: (provider: "mailto" | "gmail") => void;
+  onExportCSV?: () => void;
+  onExportPDF?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -606,6 +674,30 @@ function SendReportMenu({
             >
               <AnimatedIcon icon={Mail} size={16} anim="pulse" /> Gmail Web
             </motion.button>
+            {onExportCSV && (
+              <motion.button
+                whileTap={{ scale: 0.95 }}
+                onClick={() => {
+                  onExportCSV();
+                  setOpen(false);
+                }}
+                className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-2xl shadow-xl shadow-emerald-600/30 font-medium text-sm transition-all border border-emerald-400/30"
+              >
+                <FileSpreadsheet size={16} /> Export CSV
+              </motion.button>
+            )}
+            {onExportPDF && (
+              <motion.button
+                whileTap={{ scale: 0.95 }}
+                onClick={() => {
+                  onExportPDF();
+                  setOpen(false);
+                }}
+                className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-2xl shadow-xl shadow-blue-600/30 font-medium text-sm transition-all border border-blue-400/30"
+              >
+                <FileText size={16} /> Export PDF
+              </motion.button>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
