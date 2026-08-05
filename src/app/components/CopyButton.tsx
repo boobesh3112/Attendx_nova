@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import styled from 'styled-components';
 
 export interface CopyButtonProps {
   textToCopy?: string;
@@ -17,6 +16,7 @@ export const CopyButton: React.FC<CopyButtonProps> = ({
   copiedTooltip = 'Copied!',
 }) => {
   const [copied, setCopied] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
 
   const handleCopy = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -32,32 +32,43 @@ export const CopyButton: React.FC<CopyButtonProps> = ({
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const showTooltip = isHovered || copied;
+
   return (
-    <StyledWrapper className={className}>
+    <div className={`inline-flex relative ${className}`}>
       <button
         type="button"
-        className={`copy ${copied ? 'copied-active' : ''}`}
         onClick={handleCopy}
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
         aria-label="Copy to clipboard"
+        className="relative w-9 h-9 rounded-xl bg-[#353434] hover:bg-[#464646] text-[#CCCCCC] hover:text-[#8bb9fe] flex items-center justify-center transition-colors border-none outline-none cursor-pointer group active:ring-1 active:ring-gray-400"
       >
-        <span
-          data-text-end={copiedTooltip}
-          data-text-initial={initialTooltip}
-          className="tooltip"
-        />
-        <span>
+        {/* Tooltip */}
+        <div
+          className={`absolute left-1/2 -translate-x-1/2 whitespace-nowrap font-mono text-[12px] text-[#323232] bg-[#f4f3f3] px-1.75 py-1.75 rounded pointer-events-none transition-all duration-200 z-50 shadow-md ${
+            showTooltip
+              ? 'opacity-100 visible -top-11 scale-100'
+              : 'opacity-0 invisible top-0 scale-95'
+          }`}
+        >
+          {copied ? copiedTooltip : initialTooltip}
+          {/* Tooltip Arrow */}
+          <div className="absolute left-1/2 -translate-x-1/2 -bottom-1 w-2 h-2 bg-[#f4f3f3] rotate-45 pointer-events-none -z-10" />
+        </div>
+
+        {/* Icons */}
+        {!copied ? (
           <svg
             xmlSpace="preserve"
             style={{ enableBackground: 'new 0 0 512 512' }}
             viewBox="0 0 6.35 6.35"
-            y={0}
-            x={0}
             height={20}
             width={20}
             xmlnsXlink="http://www.w3.org/1999/xlink"
             version="1.1"
             xmlns="http://www.w3.org/2000/svg"
-            className="clipboard"
+            className="w-5 h-5 fill-current"
           >
             <g>
               <path
@@ -66,18 +77,17 @@ export const CopyButton: React.FC<CopyButtonProps> = ({
               />
             </g>
           </svg>
+        ) : (
           <svg
             xmlSpace="preserve"
             style={{ enableBackground: 'new 0 0 512 512' }}
             viewBox="0 0 24 24"
-            y={0}
-            x={0}
             height={18}
             width={18}
             xmlnsXlink="http://www.w3.org/1999/xlink"
             version="1.1"
             xmlns="http://www.w3.org/2000/svg"
-            className="checkmark"
+            className="w-4.5 h-4.5 text-emerald-400 fill-current"
           >
             <g>
               <path
@@ -87,138 +97,10 @@ export const CopyButton: React.FC<CopyButtonProps> = ({
               />
             </g>
           </svg>
-        </span>
+        )}
       </button>
-    </StyledWrapper>
+    </div>
   );
 };
-
-const StyledWrapper = styled.div`
-  display: inline-flex;
-
-  .copy {
-    /* button */
-    --button-bg: #353434;
-    --button-hover-bg: #464646;
-    --button-text-color: #CCCCCC;
-    --button-hover-text-color: #8bb9fe;
-    --button-border-radius: 10px;
-    --button-diameter: 36px;
-    --button-outline-width: 1px;
-    --button-outline-color: rgb(141, 141, 141);
-    /* tooltip */
-    --tooltip-bg: #f4f3f3;
-    --toolptip-border-radius: 4px;
-    --tooltip-font-family: Menlo, Roboto Mono, monospace;
-    --tooltip-font-size: 12px;
-    --tootip-text-color: rgb(50, 50, 50);
-    --tooltip-padding-x: 7px;
-    --tooltip-padding-y: 7px;
-    --tooltip-offset: 8px;
-  }
-
-  .copy {
-    box-sizing: border-box;
-    width: var(--button-diameter);
-    height: var(--button-diameter);
-    border-radius: var(--button-border-radius);
-    background-color: var(--button-bg);
-    color: var(--button-text-color);
-    border: none;
-    cursor: pointer;
-    position: relative;
-    outline: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .tooltip {
-    position: absolute;
-    opacity: 0;
-    visibility: hidden;
-    top: 0;
-    left: 50%;
-    transform: translateX(-50%);
-    white-space: nowrap;
-    font: var(--tooltip-font-size) var(--tooltip-font-family);
-    color: var(--tootip-text-color);
-    background: var(--tooltip-bg);
-    padding: var(--tooltip-padding-y) var(--tooltip-padding-x);
-    border-radius: var(--toolptip-border-radius);
-    pointer-events: none;
-    transition: all 0.2s cubic-bezier(0.68, -0.55, 0.265, 1.55);
-    z-index: 50;
-  }
-
-  .tooltip::before {
-    content: attr(data-text-initial);
-  }
-
-  .copy.copied-active .tooltip::before {
-    content: attr(data-text-end);
-  }
-
-  .tooltip::after {
-    content: "";
-    position: absolute;
-    bottom: calc(var(--tooltip-padding-y) / 2 * -1);
-    width: var(--tooltip-padding-y);
-    height: var(--tooltip-padding-y);
-    background: inherit;
-    left: 50%;
-    transform: translateX(-50%) rotate(45deg);
-    z-index: -1;
-    pointer-events: none;
-  }
-
-  .copy svg {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-  }
-
-  .checkmark {
-    display: none;
-  }
-
-  .copy.copied-active .clipboard {
-    display: none;
-  }
-
-  .copy.copied-active .checkmark {
-    display: block;
-    color: #4ade80;
-  }
-
-  .copy.copied-active .tooltip {
-    opacity: 1;
-    visibility: visible;
-    top: calc((100% + var(--tooltip-offset)) * -1);
-  }
-
-  /* actions */
-
-  .copy:hover .tooltip,
-  .copy:focus .tooltip {
-    opacity: 1;
-    visibility: visible;
-    top: calc((100% + var(--tooltip-offset)) * -1);
-  }
-
-  .copy:hover,
-  .copy:focus {
-    background-color: var(--button-hover-bg);
-  }
-
-  .copy:active {
-    outline: var(--button-outline-width) solid var(--button-outline-color);
-  }
-
-  .copy:hover svg {
-    color: var(--button-hover-text-color);
-  }
-`;
 
 export default CopyButton;
