@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import gsap from "gsap";
 import "./DepthCarousel.css";
 
 export interface DepthCarouselItem {
@@ -83,7 +82,7 @@ export const DepthCarousel: React.FC<DepthCarouselProps> = ({
 
   const posRef = useRef(0);
   const focusRef = useRef(0);
-  const tweenRef = useRef<gsap.core.Tween | null>(null);
+  const tweenRef = useRef<{ kill: () => void } | null>(null);
   const scaleRef = useRef(1);
   const cfgRef = useRef<Record<string, any>>({});
   const onChangeRef = useRef(onChange);
@@ -176,22 +175,46 @@ export const DepthCarousel: React.FC<DepthCarouselProps> = ({
     (target: number, animateFlag: boolean) => {
       tweenRef.current?.kill();
       const cfg = cfgRef.current;
-      const proxy = { p: posRef.current };
-      const dur = animateFlag && !reducedRef.current ? cfg.duration / 1000 : 0;
-      tweenRef.current = gsap.to(proxy, {
-        p: target,
-        duration: dur,
-        ease: cfg.ease,
-        onUpdate: () => {
-          posRef.current = proxy.p;
-          layout(proxy.p);
-        },
-        onComplete: () => {
+      const startP = posRef.current;
+      const deltaP = target - startP;
+      const durSec = animateFlag && !reducedRef.current ? cfg.duration / 1000 : 0;
+
+      if (durSec <= 0) {
+        posRef.current = target;
+        const n = cfg.count;
+        if (n > 0) posRef.current = ((posRef.current % n) + n) % n;
+        layout(posRef.current);
+        return;
+      }
+
+      let animId: number | null = null;
+      const startTime = performance.now();
+      const durMs = durSec * 1000;
+
+      const step = (now: number) => {
+        const elapsed = now - startTime;
+        const progress = Math.min(1, elapsed / durMs);
+        // power3.out easing
+        const eased = 1 - Math.pow(1 - progress, 3);
+        posRef.current = startP + deltaP * eased;
+        layout(posRef.current);
+
+        if (progress < 1) {
+          animId = requestAnimationFrame(step);
+        } else {
           const n = cfg.count;
           if (n > 0) posRef.current = ((posRef.current % n) + n) % n;
           layout(posRef.current);
+        }
+      };
+
+      animId = requestAnimationFrame(step);
+
+      tweenRef.current = {
+        kill: () => {
+          if (animId !== null) cancelAnimationFrame(animId);
         },
-      });
+      };
     },
     [layout]
   );
