@@ -23,6 +23,7 @@ import { format } from "date-fns";
 import { animationMode, type AnimationMode } from "../utils/animationMode";
 import { useCursorType, CURSOR_OPTIONS } from "../utils/cursorSystem";
 import { getAutoLogoutTimeout, setAutoLogoutTimeout, type LogoutTimeout } from "../hooks/useAutoLogout";
+import { ElasticSlider } from "../components/ElasticSlider";
 import { LoadingSpinner } from "../components/LoadingSpinner";
 import { SuccessAnimation } from "../components/SuccessAnimation";
 import { companionManager, type CompanionType } from "../utils/aiCompanion";
@@ -130,6 +131,7 @@ export function Profile() {
   const [autoLogout, setAutoLogout] = useState<LogoutTimeout>(getAutoLogoutTimeout());
   const [selectedCompanion, setSelectedCompanion] = useState<CompanionType>(companionManager.getCompanion());
   const [cursorType, setCursorType] = useCursorType();
+  const [masterVolume, setMasterVolume] = useState<number>(() => Math.round(sounds.getMasterVolume() * 1000));
 
   useEffect(() => {
     const unsubscribe = themeSystem.subscribe((theme) => {
@@ -630,6 +632,26 @@ export function Profile() {
               </div>
               {/* Toggles */}
               <ToggleCard icon={soundsEnabled ? Volume2 : VolumeX} title="Sound Effects" description="Enable or disable app sounds" enabled={soundsEnabled} onToggle={handleSoundsToggle} />
+
+              {/* Elastic Volume Slider */}
+              <div className="glass-strong rounded-2xl p-5 border border-white/10">
+                <ElasticSlider
+                  leftIcon={<VolumeX size={18} className="text-white/70" />}
+                  rightIcon={<Volume2 size={18} className="text-white/70" />}
+                  startingValue={500}
+                  defaultValue={750}
+                  maxValue={1000}
+                  isStepped
+                  stepSize={10}
+                  value={masterVolume}
+                  onChange={(val) => {
+                    setMasterVolume(val);
+                    sounds.setMasterVolume(val / 1000);
+                  }}
+                  label="Volume 🔊 "
+                />
+              </div>
+
               <ToggleCard icon={Vibrate} title="Haptic Feedback" description="Enable vibration feedback" enabled={hapticsEnabled} onToggle={handleHapticsToggle} />
               {/* Voice */}
               <div className="glass-strong rounded-2xl p-4">
