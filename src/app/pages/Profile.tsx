@@ -28,6 +28,7 @@ import { LoadingSpinner } from "../components/LoadingSpinner";
 import { SuccessAnimation } from "../components/SuccessAnimation";
 import { companionManager, type CompanionType } from "../utils/aiCompanion";
 import { PremiumToggle } from "../components/PremiumToggle";
+import { CopyButton } from "../components/CopyButton";
 import { PatternLock, patternAuth } from "../components/PatternLock";
 import {
   isWebAuthnSupported,
@@ -2768,10 +2769,14 @@ function AppShareSheet({ isOpen, onClose }: { isOpen: boolean; onClose: () => vo
           <p className="text-white/40 text-xs mb-0.5">App URL</p>
           <p className="text-white text-sm font-mono truncate">{APP_URL}</p>
         </div>
-        <motion.button whileTap={{ scale: 0.9 }} onClick={copyLink}
-          className={`flex-shrink-0 px-4 py-2 rounded-xl text-sm font-semibold transition-all ${copied ? "bg-emerald-500/25 text-emerald-300 border border-emerald-500/40" : "glass text-white hover:bg-white/15"}`}>
-          {copied ? "✓ Copied!" : "Copy"}
-        </motion.button>
+        <CopyButton
+          textToCopy={APP_URL}
+          onCopy={() => {
+            haptics.success();
+            sounds.playSuccess();
+            toast.success("Link copied to clipboard!");
+          }}
+        />
       </div>
       <div className="glass-strong rounded-2xl p-5 flex flex-col items-center gap-4 mb-5">
         <p className="text-white/50 text-xs uppercase tracking-widest">Scan to open</p>
@@ -2868,13 +2873,33 @@ function CreatorCard({ animMode }: { animMode: AnimationMode }) {
           </div>
           <div className="flex justify-between items-center">
             <span className="text-white/60">Version</span>
-            <motion.button whileTap={{ scale: 0.95 }} onClick={copyVersion} className="text-purple-400 font-mono font-semibold flex items-center gap-1.5 hover:text-purple-300">
-              v{APP_VERSION}<Copy size={12} />
-            </motion.button>
+            <div className="flex items-center gap-2">
+              <span className="text-purple-400 font-mono font-semibold text-xs">v{APP_VERSION}</span>
+              <CopyButton
+                textToCopy={APP_VERSION}
+                initialTooltip="Copy version"
+                onCopy={() => {
+                  haptics.light();
+                  sounds.playClick();
+                  toast.success(`Version ${APP_VERSION} copied!`);
+                }}
+              />
+            </div>
           </div>
           <div className="flex justify-between items-center">
             <span className="text-white/60">GitHub</span>
-            <span className="text-white/70 text-xs font-mono truncate max-w-[140px]">boobesh3112</span>
+            <div className="flex items-center gap-2">
+              <span className="text-white/70 text-xs font-mono truncate max-w-[140px]">boobesh3112</span>
+              <CopyButton
+                textToCopy={GITHUB_URL}
+                initialTooltip="Copy GitHub URL"
+                onCopy={() => {
+                  haptics.light();
+                  sounds.playClick();
+                  toast.success("GitHub link copied!");
+                }}
+              />
+            </div>
           </div>
         </div>
         <div className="flex gap-2">
@@ -2883,11 +2908,6 @@ function CreatorCard({ animMode }: { animMode: AnimationMode }) {
             className="flex-1 py-2.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-sm font-medium flex items-center justify-center gap-2 transition-all">
             <ExternalLink size={14} /> Open GitHub
           </motion.a>
-          <motion.button whileTap={{ scale: 0.96 }} onClick={copyLink}
-            className="flex-1 py-2.5 glass hover:bg-white/20 text-white/80 rounded-xl text-sm font-medium flex items-center justify-center gap-2 transition-all">
-            <AnimatedIcon icon={copied ? CheckCircle : Copy} size={14} iconCls={copied ? "text-green-400" : ""} anim={copied ? "pulse" : "breathe"} />
-            {copied ? "Copied!" : "Copy Link"}
-          </motion.button>
         </div>
         {/* ✅ AttendX Animated Logo */}
 <motion.div
