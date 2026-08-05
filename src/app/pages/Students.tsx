@@ -14,6 +14,7 @@ import { haptics } from "../utils/haptics";
 import { favorites, useFavorites } from "../utils/favorites";
 import { getBadge } from "../utils/badge";
 import { activityLog } from "../utils/activityLog";
+import { CopyButton } from "../components/CopyButton";
 
 type AccomFilter = "all" | "Day Scholar" | "Hosteller";
 type AttendFilter = "all" | "high" | "medium" | "low";
@@ -742,26 +743,20 @@ function StudentDetailsModal({ student, onClose, onDelete, onUpdate }: any) {
                   ))}
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <motion.button whileTap={{ scale: 0.95 }}
-                    onClick={async () => {
-                      sounds.playClick();
-                      haptics.light();
-                      try {
-                        await navigator.clipboard.writeText(qrData);
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <CopyButton
+                      textToCopy={qrData}
+                      initialTooltip="Copy QR Data"
+                      onCopy={() => {
                         sounds.playSuccess();
                         toast.success("QR data copied!");
-                      } catch (error) {
-                        // Clipboard blocked by permissions policy - fallback to manual copy modal
-                        console.log("Clipboard API unavailable, showing manual copy modal");
-                        setShowManualCopy(qrData);
-                      }
-                    }}
-                    className="py-2.5 glass rounded-xl text-white text-sm flex items-center justify-center gap-2 hover:bg-white/10 transition-all">
-                    <AnimatedIcon icon={Copy} size={14} anim="bounce" /> Copy Data
-                  </motion.button>
+                      }}
+                    />
+                    <span className="text-white/70 text-xs font-medium">Copy Details</span>
+                  </div>
                   <motion.button whileTap={{ scale: 0.95 }} onClick={handleShare}
-                    className="py-2.5 glass rounded-xl text-white text-sm flex items-center justify-center gap-2 hover:bg-white/10 transition-all">
+                    className="py-2.5 px-4 glass rounded-xl text-white text-sm flex items-center justify-center gap-2 hover:bg-white/10 transition-all">
                     <AnimatedIcon icon={Share2} size={14} anim="float" /> Share
                   </motion.button>
                 </div>
