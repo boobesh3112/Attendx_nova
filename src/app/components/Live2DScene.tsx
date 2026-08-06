@@ -28,9 +28,9 @@ export function Live2DScene() {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const layoutRef = useRef<(() => void) | null>(null);
-  const scaleRef = useRef([65]);
+  const scaleRef = useRef(LIVE2D_MODELS.map(() => 65));
   const [selectedIndex] = useState(0);
-  const [scales, setScales] = useState([65]);
+  const [scales, setScales] = useState(() => LIVE2D_MODELS.map(() => 65));
   const [showScaleControls, setShowScaleControls] = useState(false);
   const [live2dEnabled, setLive2dEnabled] = useState(false);
   const live2dEnabledRef = useRef(false);
