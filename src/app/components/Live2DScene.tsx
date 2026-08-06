@@ -13,6 +13,15 @@ const LIVE2D_MODELS = [
     mobileY: 0.98,
     mobileOffsetY: 0,
   },
+  {
+    id: "mao",
+    url: "/live2d-models/mao_pro/runtime/mao_pro.model3.json",
+    desktopScale: 0.36,
+    mobileScale: 0.30,
+    desktopX: 0.20,
+    mobileY: 0.98,
+    mobileOffsetY: 0,
+  },
 ];
 
 export function Live2DScene() {
