@@ -8,8 +8,9 @@ const LIVE2D_MODELS = [
     id: "shizuku",
     url: "/live2d-models/shizuku/runtime/shizuku.model3.json",
     desktopScale: 0.72,
-    mobileScale: 0.62,
+    mobileScale: 0.42,
     desktopX: 0.80,
+    mobileX: 0.74,
     mobileY: 0.98,
     mobileOffsetY: 0,
   },
@@ -17,8 +18,9 @@ const LIVE2D_MODELS = [
     id: "mao",
     url: "/live2d-models/mao_pro/runtime/mao_pro.model3.json",
     desktopScale: 0.36,
-    mobileScale: 0.30,
+    mobileScale: 0.22,
     desktopX: 0.20,
+    mobileX: 0.26,
     mobileY: 0.98,
     mobileOffsetY: 0,
   },
@@ -131,15 +133,12 @@ export function Live2DScene() {
           const scale = config.desktopScale * Math.min(width / 1280, 1) * Math.abs(scaleRef.current[index]) / 100;
           model.scale.set(scale * Math.sign(scaleRef.current[index] || 1), scale);
         } else {
-          const isSelected = index === selectedIndex;
-          model.visible = live2dEnabledRef.current && isSelected;
-          model.alpha = isSelected && live2dEnabledRef.current ? 0.58 : 0;
-          if (isSelected) {
-            model.x = width * 0.5;
-            model.y = height * config.mobileY + config.mobileOffsetY;
-            const scale = config.mobileScale * Math.min(width / 390, 1) * Math.abs(scaleRef.current[index]) / 100;
-            model.scale.set(scale * Math.sign(scaleRef.current[index] || 1), scale);
-          }
+          model.visible = live2dEnabledRef.current;
+          model.alpha = live2dEnabledRef.current ? 0.58 : 0;
+          model.x = width * (config.mobileX ?? 0.5);
+          model.y = height * config.mobileY + config.mobileOffsetY;
+          const scale = config.mobileScale * Math.min(width / 390, 1) * Math.abs(scaleRef.current[index]) / 100;
+          model.scale.set(scale * Math.sign(scaleRef.current[index] || 1), scale);
         }
       });
     };
