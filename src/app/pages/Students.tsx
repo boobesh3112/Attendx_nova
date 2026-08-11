@@ -15,6 +15,7 @@ import { favorites, useFavorites } from "../utils/favorites";
 import { getBadge } from "../utils/badge";
 import { activityLog } from "../utils/activityLog";
 import { CopyButton } from "../components/CopyButton";
+import { CustomBirthdayPicker } from "../components/CustomBirthdayPicker";
 
 type AccomFilter = "all" | "Day Scholar" | "Hosteller";
 type AttendFilter = "all" | "high" | "medium" | "low";
@@ -529,7 +530,10 @@ function AddStudentModal({ onClose, onAdd }: any) {
             </div>
           </div>
           <StudentFormField label="Semester" value={formData.semester} onChange={v => setFormData({ ...formData, semester: v })} placeholder="e.g. 5" />
-          <StudentFormField label="Date of Birth (optional)" value={formData.dob} onChange={v => setFormData({ ...formData, dob: v })} placeholder="MM-DD e.g. 07-16" />
+          <CustomBirthdayPicker
+            value={formData.dob}
+            onChange={v => setFormData({ ...formData, dob: v })}
+          />
           <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} type="submit"
             className="w-full py-4 bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-xl font-semibold shadow-lg shadow-purple-500/30">
             Add Student
