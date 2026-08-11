@@ -1,3 +1,110 @@
+
+Claude finished the response
+
+Diagnosed sorting instability and stale time-tracking bugs
+Diagnosed sorting instability and stale time-tracking bugs
+Now let's fix the actual bugs. I'll go through them one at a time.
+
+Bug 1 — dayScholar/hosteller/defaulters/above90/below75 don't sort within their groups, they just filter+concat, so order inside each partition is arbitrary (whatever order students happened to be in).
+
+Bug 2 — recentlyMarked is mislabeled: it only checks marked-vs-unmarked, not recency, because there's no mark-order tracking. I'll add real order tracking.
+
+Bug 3 — isBreakTime is frozen at mount (useMemo with empty deps never recomputes), so the break-time banner and current period go stale if the tab stays open past a period boundary.
+
+
+Rewrite sortStudents with a stable rollNo comparator, real recency tracking, and properly sorted filter groups
+Rewrite sortStudents with a stable rollNo comparator, real recency tracking, and properly sorted filter groups
+Now wire up markOrder state in the component, and fix the frozen isBreakTime/currentPeriod:
+
+
+Add markOrder state to track real marking sequence, and a periodic tick to keep isBreakTime/currentPeriod live
+Add markOrder state to track real marking sequence, and a periodic tick to keep isBreakTime/currentPeriod live
+Now update filteredSorted to pass markOrder through, and clear markOrder correctly on unlock (so a fresh edit session tracks its own order):
+
+
+Scrutinized sorting logic and identified potential type conversion vulnerabilities
+Scrutinized sorting logic and identified potential type conversion vulnerabilities
+Let's also check for type-safety bugs in the search/sort comparisons — registerNo/rollNo could be numbers in the data model, and calling .toLowerCase()/.localeCompare() on a number throws at runtime.
+
+
+Edited 3 files, ran a command
+Edited 3 files, ran a command
+Also fixing nameAZ/nameZA the same way for consistency:
+
+
+Guard name comparators against non-string values
+Guard name comparators against non-string values
+Now let's do a final sanity check of the whole file for leftover issues (unused vars, syntax):
+
+
+Ran a command
+Ran a command
+All wired correctly.
+
+
+Ran a command
+Ran a command
+Balanced. Copying final version to outputs:
+
+
+Ran a command, read a file
+Ran a command, read a file
+Bugs fixed:
+
+dayScholar / hosteller / defaulters / above90 / below75 — these used filter().concat() with no sort inside each group, so ordering within a group was arbitrary. Now each group is sorted by roll number (or by attendance % for the percentage-based filters, worst/best first).
+recentlyMarked was mislabeled — it only distinguished marked-vs-unmarked, it never tracked actual recency. Added a markOrder state that records the real sequence a student was tapped, so this sort now genuinely shows most-recently-marked first.
+isBreakTime was frozen at mount — useMemo(() => ..., []) computed it once and never again, so the "☕ Break time" banner and current-period card would silently go stale if the page stayed open across a period boundary. Added a 30s ticking interval so both recompute periodically.
+Type-unsafe string calls — rollNo, registerNo/regNo, and name comparisons called .toLowerCase() / .localeCompare() directly on the field. If any of those come back as a number from your data layer (e.g. a numeric roll number), this throws at runtime. Wrapped all of them in String(...) first.
+presentFirst / absentFirst / odFirst / leaveFirst — previously relied on JS's stable-sort guarantee to keep secondary order, which works but is fragile/unclear. Rewrote as explicit filter+sort-by-rollNo groups to match the pattern used everywhere else, so it's deterministic and easy to follow.
+I left the defaulters/below75 duplication as-is since it's intentional (two labeled entry points to the same filter), not a bug.
+
+
+Mark
+Code · TSX 
+tapping on mail button does not redirect me to mail app
+
+
+Analyzed URL routing differences between messaging and mail protocols
+Analyzed URL routing differences between messaging and mail protocols
+Good catch on comparing against the working WhatsApp button. The WhatsApp handler uses a plain window.open(url, "_blank") on an https:// URL, but the mail button builds a <a> tag and calls .click() — and critically, mailto: is a custom URI scheme, not http(s). In a Capacitor WebView, target="_blank" / window.open() popup-style navigation is handled differently from a genuine location change, and WebViews generally only hand off custom schemes (mailto:, tel:, whatsapp:) to the OS on an actual navigation, not a synthetic anchor click. That's almost certainly why it's silently doing nothing.
+
+Fix: use window.location.href for the mailto: case (a real navigation, which the WebView's shouldOverrideUrlLoading picks up and hands to the OS), and keep the simpler window.open pattern — that already works — for the Gmail web link.
+
+
+Orchestrated timing sequence for PDF export and navigation
+Orchestrated timing sequence for PDF export and navigation
+One more refinement — triggering the PDF export and then immediately navigating away (window.location.href) in the same tick can interrupt the download before it finishes in some WebViews. Adding a small delay so the download completes first:
+
+
+Edited a file, ran a command
+Edited a file, ran a command
+Clean, no dangling refs.
+
+
+Ran a command, read a file
+Ran a command, read a file
+Root cause: the mail button built a hidden <a target="_blank"> and called .click(). That pattern works for https:// links (like the WhatsApp button) because it's essentially a popup/new-window open, which Capacitor's WebView knows how to hand off. But mailto: is a custom URI scheme — WebViews only forward those to the OS on a genuine navigation, not a synthetic anchor click, so it was silently going nowhere.
+
+Fixed by:
+
+Using window.location.href = mailtoUrl for the Mail App button (real navigation → OS intercepts it and opens the mail app), with a 200ms delay so it doesn't race the PDF download.
+Keeping window.open(gmailUrl, "_blank") for Gmail Web, same pattern as your working WhatsApp button.
+Also stopped percent-encoding the recipient address in the mailto: string (only subject/body should be encoded — the to address isn't a query param, and some Android mail apps mis-parse the %40 in place of @).
+Test it on-device now — this should open the native mail app with tutorEmail prefilled.
+
+
+Mark
+Code · TSX 
+
+
+
+
+
+Capsule Hub
+Claude is AI and can make mistakes. Please double-check responses.
+
+
+Mark · TSX
 import { useState, useEffect, useMemo, useCallback, useRef, forwardRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { CircleCheck as CheckCircle, Circle as XCircle, Briefcase, Coffee, MoveHorizontal as MoreHorizontal, Save, Lock, Clock as Unlock, MessageCircle, CircleAlert as AlertCircle, BookOpen, Clock, SlidersHorizontal, X, ArrowUpDown, Mail, FileSpreadsheet, FileText, Download } from "lucide-react";
@@ -14,16 +121,16 @@ import { SuccessCheckmark } from "../components/SuccessCheckmark";
 import { timeRange12h } from "../utils/timeFormat";
 import { generateAttendanceReportEmail } from "../utils/emailReportGenerator";
 import { exportDailyAttendanceCSV, exportDailyAttendancePDF, getReportMetadata } from "../utils/dailyReportExporter";
-
+ 
 type AttendanceStatus = "present" | "absent" | "onduty" | "leave" | "other";
-
+ 
 interface StudentAttendance {
   studentId: string;
   status: AttendanceStatus;
 }
-
+ 
 // ─── Sort options ─────────────────────────────────────────────────────────────
-
+ 
 type SortKey =
   | "rollNo"
   | "nameAZ"
@@ -42,13 +149,13 @@ type SortKey =
   | "defaulters"
   | "above90"
   | "below75";
-
+ 
 interface SortOption {
   key: SortKey;
   label: string;
   group: string;
 }
-
+ 
 const SORT_OPTIONS: SortOption[] = [
   { key: "rollNo",         label: "Roll Number",           group: "Default"       },
   { key: "nameAZ",         label: "Name A → Z",            group: "Name"          },
@@ -68,13 +175,13 @@ const SORT_OPTIONS: SortOption[] = [
   { key: "above90",        label: "Above 90%",             group: "Filters"       },
   { key: "below75",        label: "Below 75%",             group: "Filters"       },
 ];
-
+ 
 const SORT_GROUPS = Array.from(new Set(SORT_OPTIONS.map(o => o.group)));
-
+ 
 const SORT_PERSIST_KEY = "attendx_mark_sort";
-
+ 
 // ─── helpers ──────────────────────────────────────────────────────────────────
-
+ 
 function getStudentAttendancePct(studentId: string, allAttendance: Record<string, any>): number {
   let total = 0, present = 0;
   Object.values(allAttendance).forEach((day: any) => {
@@ -85,11 +192,11 @@ function getStudentAttendancePct(studentId: string, allAttendance: Record<string
   });
   return total === 0 ? 100 : Math.round((present / total) * 100);
 }
-
+ 
 function byRollNo(a: any, b: any): number {
   return String(a.rollNo ?? "").localeCompare(String(b.rollNo ?? ""), undefined, { numeric: true });
 }
-
+ 
 function sortStudents(
   students: any[],
   sortKey: SortKey,
@@ -160,9 +267,9 @@ function sortStudents(
       return arr;
   }
 }
-
+ 
 // ─── Main component ───────────────────────────────────────────────────────────
-
+ 
 export function Mark() {
   const [students, setStudents]           = useState<any[]>([]);
   const [attendance, setAttendance]       = useState<Record<string, AttendanceStatus>>({});
@@ -174,9 +281,9 @@ export function Mark() {
   const [search, setSearch]               = useState("");
   const [markOrder, setMarkOrder]         = useState<string[]>([]);
   const [nowTick, setNowTick]             = useState(0);
-
+ 
   const today = useMemo(() => format(new Date(), "yyyy-MM-dd"), []);
-
+ 
   useEffect(() => {
     const loadedStudents = storage.getStudents();
     setStudents(loadedStudents);
@@ -191,23 +298,23 @@ export function Mark() {
     }
     setAllAttendance(storage.getAttendance());
   }, [today]);
-
+ 
   // Keep "current period" / break-time status live instead of frozen at mount.
   useEffect(() => {
     const id = setInterval(() => setNowTick(t => t + 1), 30000);
     return () => clearInterval(id);
   }, []);
-
+ 
   const isBreakTime = useMemo(() => {
     const status = timetableEngine.getClassStatus();
     return status === "break" || status === "lunch";
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nowTick]);
-
+ 
   const currentPeriod = useMemo(() => timetableEngine.getCurrentPeriod(), [nowTick]);
-
+ 
   const shouldShowWhatsAppReminder = Object.keys(attendance).length > 0;
-
+ 
   const handleMarkAll = (status: AttendanceStatus) => {
     if (isLocked) { toast.error("Attendance is locked. Unlock to edit."); haptics.error(); sounds.playError(); return; }
     const newAttendance: Record<string, AttendanceStatus> = {};
@@ -217,14 +324,14 @@ export function Mark() {
     haptics.success(); sounds.playSuccess();
     toast.success(`Marked all as ${status}`);
   };
-
+ 
   const handleMarkStudent = (studentId: string, status: AttendanceStatus) => {
     if (isLocked) { toast.error("Attendance is locked. Unlock to edit."); haptics.error(); sounds.playError(); return; }
     setAttendance(prev => ({ ...prev, [studentId]: status }));
     setMarkOrder(prev => [...prev.filter(id => id !== studentId), studentId]);
     haptics.light(); sounds.playClick();
   };
-
+ 
   const handleSaveAttendance = () => {
     if (Object.keys(attendance).length === 0) { toast.error("Please mark attendance for at least one student"); haptics.error(); sounds.playError(); return; }
     const records: StudentAttendance[] = Object.entries(attendance).map(([studentId, status]) => ({ studentId, status }));
@@ -250,7 +357,7 @@ export function Mark() {
         pushNotifications.notifyLowAttendance(student.name, Math.round((present / total) * 100));
     });
   };
-
+ 
   const handleUnlock = () => {
     toast.info("Biometric authentication not available on web. Unlocking...");
     storage.unlockAttendance(today);
@@ -258,12 +365,12 @@ export function Mark() {
     haptics.medium(); sounds.playClick();
     toast.success("Attendance unlocked for editing");
   };
-
+ 
   const handleWhatsApp = (business = false) => {
     const setupData = JSON.parse(localStorage.getItem("setupData") || "{}");
     const tutorPhone = setupData.tutorPhone?.replace(/\D/g, "") || "";
     if (!tutorPhone) { toast.error("Tutor phone number not set"); return; }
-
+ 
     const now = new Date();
     const hours = now.getHours();
     let greeting = hours < 12 ? "Good Morning" : hours < 17 ? "Good Afternoon" : "Good Evening";
@@ -274,48 +381,49 @@ export function Mark() {
     else message += "None\n";
     if (onDutyStudents.length > 0) { message += `\nOn Duty:\n\n`; onDutyStudents.forEach((s, i) => { message += `${i + 1}. ${s.name} (${s.rollNo})\n`; }); }
     message += `\nThank You`;
-
+ 
     const url = business
       ? `https://api.whatsapp.com/send?phone=${tutorPhone}&text=${encodeURIComponent(message)}`
       : `https://wa.me/${tutorPhone}?text=${encodeURIComponent(message)}`;
     window.open(url, "_blank");
     haptics.medium(); sounds.playNotification();
   };
-
+ 
   const handleEmailReport = (provider: "mailto" | "gmail" = "mailto") => {
     if (Object.keys(attendance).length === 0) {
       toast.error("Please mark attendance for at least one student first.");
       haptics.error(); sounds.playError();
       return;
     }
-
+ 
     const setupData = JSON.parse(localStorage.getItem("setupData") || "{}");
     const user = storage.getUser() || {};
     const tutorEmail = setupData.tutorEmail || user.email || "";
     if (!tutorEmail) { toast.error("Tutor email not set"); return; }
-
+ 
     const now = new Date();
     const hours = now.getHours();
     let greeting = hours < 12 ? "Good Morning" : hours < 17 ? "Good Afternoon" : "Good Evening";
     const absentStudents = students.filter(s => attendance[s.id] === "absent");
     const onDutyStudents = students.filter(s => attendance[s.id] === "onduty");
-
+ 
     const className = setupData.className || [setupData.department, setupData.semester ? `Sem ${setupData.semester}` : "", setupData.section ? `Sec ${setupData.section}` : ""].filter(Boolean).join(" - ") || "Class";
     const formattedDate = format(new Date(today), "dd MMMM yyyy");
-
+ 
     const subject = `Daily Attendance Report - ${className} (${formattedDate})`;
-
+ 
     // Same message shape as the WhatsApp report
     let message = `${greeting} Sir/Ma'am,\n\nToday's absentees:\n\n`;
     if (absentStudents.length > 0) absentStudents.forEach((s, i) => { message += `${i + 1}. ${s.name} (${s.rollNo})\n`; });
     else message += "None\n";
     if (onDutyStudents.length > 0) { message += `\nOn Duty:\n\n`; onDutyStudents.forEach((s, i) => { message += `${i + 1}. ${s.name} (${s.rollNo})\n`; }); }
     message += `\nThank You`;
-
-    const url = provider === "gmail"
-      ? `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(tutorEmail)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`
-      : `mailto:${encodeURIComponent(tutorEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`;
-
+ 
+    const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(tutorEmail)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`;
+    // Note: the recipient in a mailto: URI is scheme-specific-part, not a query
+    // param — leave it un-encoded. Some Android mail apps mis-parse "%40" here.
+    const mailtoUrl = `mailto:${tutorEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`;
+ 
     // mailto/Gmail-web links can't carry a file attachment — download the PDF
     // alongside so it's ready in Downloads for the user to attach manually.
     try {
@@ -324,23 +432,23 @@ export function Mark() {
     } catch {
       // non-fatal — email still opens even if PDF export fails
     }
-
-    const a = document.createElement("a");
-    a.href = url;
-    a.target = "_blank";
-    a.rel = "noopener noreferrer";
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => {
-      if (document.body.contains(a)) document.body.removeChild(a);
-    }, 300);
-
+ 
+    if (provider === "gmail") {
+      // https:// link — a popup/new-window open works fine (same as WhatsApp).
+      window.open(gmailUrl, "_blank");
+    } else {
+      // mailto: is a custom URI scheme — WebViews only hand these off to the OS
+      // on a real navigation, not a synthetic <a>.click()/window.open() popup.
+      // Small delay so the PDF download (triggered above) isn't cut off by the navigation.
+      setTimeout(() => { window.location.href = mailtoUrl; }, 200);
+    }
+ 
     toast.success("Opening Email app... PDF downloaded — attach it before sending");
     haptics.medium();
     sounds.playNotification();
     activityLog.add("email_report_sent", `Daily attendance report opened for email`);
   };
-
+ 
   const handleExportCSV = () => {
     if (Object.keys(attendance).length === 0) {
       toast.error("Please mark attendance for at least one student first.");
@@ -355,7 +463,7 @@ export function Mark() {
       ...meta,
     });
   };
-
+ 
   const handleExportPDF = () => {
     if (Object.keys(attendance).length === 0) {
       toast.error("Please mark attendance for at least one student first.");
@@ -370,9 +478,9 @@ export function Mark() {
       ...meta,
     });
   };
-
+ 
   // ── Sorted + filtered list ──────────────────────────────────────────────────
-
+ 
   const filteredSorted = useMemo(() => {
     const q = search.toLowerCase().trim();
     const base = q
@@ -384,7 +492,7 @@ export function Mark() {
       : students;
     return sortStudents(base, sortKey, attendance, allAttendance, markOrder);
   }, [students, sortKey, attendance, allAttendance, search, markOrder]);
-
+ 
   const stats = useMemo(() => ({
     total:   students.length,
     marked:  Object.keys(attendance).length,
@@ -393,16 +501,16 @@ export function Mark() {
     onduty:  Object.values(attendance).filter(s => s === "onduty").length,
     leave:   Object.values(attendance).filter(s => s === "leave").length,
   }), [students, attendance]);
-
+ 
   const activeSortLabel = SORT_OPTIONS.find(o => o.key === sortKey)?.label || "Roll Number";
-
+ 
   const handleSort = (key: SortKey) => {
     setSortKey(key);
     localStorage.setItem(SORT_PERSIST_KEY, key);
     setShowSortSheet(false);
     haptics.light();
   };
-
+ 
   if (students.length === 0) {
     return (
       <div className="min-h-screen p-4 space-y-6">
@@ -418,11 +526,11 @@ export function Mark() {
       </div>
     );
   }
-
+ 
   return (
     <div className="min-h-screen p-4 space-y-4 pb-32">
       <SuccessCheckmark show={showSaveSuccess} onDone={() => setShowSaveSuccess(false)} message="Attendance Saved!" />
-
+ 
       {/* Header */}
       <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }}>
         <div className="flex items-center justify-between mb-2">
@@ -437,7 +545,7 @@ export function Mark() {
         </div>
         <p className="text-white/70">{format(new Date(), "EEEE, MMMM d, yyyy")}</p>
       </motion.div>
-
+ 
       {/* Current Period Info */}
       {currentPeriod && (
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
@@ -464,7 +572,7 @@ export function Mark() {
           </div>
         </motion.div>
       )}
-
+ 
       {/* Stats */}
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="glass-strong rounded-2xl p-4">
         <div className="grid grid-cols-4 gap-2 text-center">
@@ -474,7 +582,7 @@ export function Mark() {
           <div><p className="text-white text-2xl font-bold">{stats.marked}/{stats.total}</p><p className="text-white/70 text-xs">Marked</p></div>
         </div>
       </motion.div>
-
+ 
       {/* Quick Actions */}
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="grid grid-cols-2 gap-3">
         <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
@@ -488,7 +596,7 @@ export function Mark() {
           <AnimatedIcon icon={XCircle} size={20} anim="shake" /> All Absent
         </motion.button>
       </motion.div>
-
+ 
       {/* Export Daily Report Bar */}
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.08 }} className="glass-strong rounded-2xl p-3 border border-white/10 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 pl-1">
@@ -519,7 +627,7 @@ export function Mark() {
           </motion.button>
         </div>
       </motion.div>
-
+ 
       {/* Search + Sort bar */}
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="space-y-2">
         <div className="flex gap-2">
@@ -543,7 +651,7 @@ export function Mark() {
           )}
         </div>
       </motion.div>
-
+ 
       {/* Students list */}
       <div className="space-y-3">
         <h2 className="text-lg font-semibold text-white">
@@ -569,7 +677,7 @@ export function Mark() {
           <div className="text-center py-8 text-white/50 text-sm">No students match "{search}"</div>
         )}
       </div>
-
+ 
       {/* WhatsApp / Email FAB */}
       <AnimatePresence>
         {shouldShowWhatsAppReminder && (
@@ -589,7 +697,7 @@ export function Mark() {
           </motion.div>
         )}
       </AnimatePresence>
-
+ 
       {/* Sort Bottom Sheet */}
       <AnimatePresence>
         {showSortSheet && (
@@ -637,9 +745,9 @@ export function Mark() {
     </div>
   );
 }
-
+ 
 // ─── SendReportMenu ───────────────────────────────────────────────────────────
-
+ 
 function SendReportMenu({
   onWhatsApp,
   onEmail,
@@ -701,9 +809,9 @@ function SendReportMenu({
     </div>
   );
 }
-
+ 
 // ─── StudentAttendanceCard ────────────────────────────────────────────────────
-
+ 
 const StudentAttendanceCard = forwardRef<HTMLDivElement, {
   student: any;
   status: AttendanceStatus;
@@ -716,7 +824,7 @@ const StudentAttendanceCard = forwardRef<HTMLDivElement, {
 }, ref) {
   const [dragX, setDragX] = useState(0);
   const [flash, setFlash] = useState<"present" | "absent" | null>(null);
-
+ 
   const statusButtons: { status: AttendanceStatus; label: string; color: string; icon: any }[] = [
     { status: "present", label: "P",  color: "bg-green-500",  icon: CheckCircle    },
     { status: "absent",  label: "A",  color: "bg-red-500",    icon: XCircle        },
@@ -724,7 +832,7 @@ const StudentAttendanceCard = forwardRef<HTMLDivElement, {
     { status: "leave",   label: "L",  color: "bg-yellow-500", icon: Coffee         },
     { status: "other",   label: "O",  color: "bg-gray-500",   icon: MoreHorizontal },
   ];
-
+ 
   const mark = useCallback((s: AttendanceStatus) => {
     if (isLocked) return;
     onMarkAttendance(s);
@@ -732,18 +840,18 @@ const StudentAttendanceCard = forwardRef<HTMLDivElement, {
     setTimeout(() => setFlash(null), 500);
     haptics.light();
   }, [isLocked, onMarkAttendance]);
-
+ 
   const handleDragEnd = useCallback((_: unknown, info: any) => {
     const vel = info.velocity.x, off = info.offset.x;
     if ((off > 80 || vel > 500) && !isLocked) mark("present");
     else if ((off < -80 || vel < -500) && !isLocked) mark("absent");
     setDragX(0);
   }, [isLocked, mark]);
-
+ 
   const swipeColor = dragX > 30 ? "rgba(34,197,94,0.25)" : dragX < -30 ? "rgba(239,68,68,0.25)" : "transparent";
-
+ 
   const pctColor = pct >= 90 ? "text-green-400" : pct >= 75 ? "text-yellow-400" : "text-red-400";
-
+ 
   return (
     <motion.div ref={ref} layout
       initial={{ opacity: 0, y: 24, filter: "blur(6px)" }}
@@ -758,7 +866,7 @@ const StudentAttendanceCard = forwardRef<HTMLDivElement, {
       <div className="absolute inset-y-0 right-3 flex items-center pointer-events-none z-0">
         <motion.span animate={{ opacity: dragX < -40 ? 1 : 0 }} className="text-red-400 text-xs font-bold">✗ Absent</motion.span>
       </div>
-
+ 
       <motion.div drag={isLocked ? false : "x"} dragConstraints={{ left: -120, right: 120 }} dragElastic={0.2}
         onDrag={(_, info) => setDragX(info.offset.x)} onDragEnd={handleDragEnd}
         animate={{ x: 0 }} whileTap={!isLocked ? { scale: 0.99 } : {}}
@@ -768,7 +876,7 @@ const StudentAttendanceCard = forwardRef<HTMLDivElement, {
           transition: flash ? "background 0.3s" : undefined,
         }}>
         <motion.div className="absolute inset-0 pointer-events-none rounded-2xl" animate={{ background: swipeColor }} transition={{ duration: 0.1 }} />
-
+ 
         <div className="flex items-center gap-3 mb-3 relative z-10">
           <motion.div className="w-12 h-12 bg-gradient-to-br from-purple-500 to-pink-500 rounded-full flex items-center justify-center text-white font-bold"
             whileHover={{ scale: 1.08, rotate: 3 }}>
@@ -783,7 +891,7 @@ const StudentAttendanceCard = forwardRef<HTMLDivElement, {
             {!isLocked && <span className="text-white/20 text-xs">⟵ swipe ⟶</span>}
           </div>
         </div>
-
+ 
         <div className="grid grid-cols-5 gap-2 relative z-10">
           {statusButtons.map(({ status: btnStatus, label, color, icon: Icon }) => (
             <motion.button key={btnStatus} whileHover={{ scale: isLocked ? 1 : 1.06 }} whileTap={{ scale: isLocked ? 1 : 0.9 }}
@@ -800,3 +908,4 @@ const StudentAttendanceCard = forwardRef<HTMLDivElement, {
     </motion.div>
   );
 });
+ 
