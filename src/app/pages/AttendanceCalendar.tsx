@@ -45,6 +45,7 @@ import { sounds } from "../utils/sounds";
 import { haptics } from "../utils/haptics";
 import { exportDailyAttendanceCSV, exportDailyAttendancePDF, getReportMetadata } from "../utils/dailyReportExporter";
 import { useHolidays, holidayService } from "../utils/holidays";
+import { YearSelector } from "../components/YearSelector";
 
 type StatusTab = "all" | "present" | "absent" | "onduty" | "leave";
 
@@ -294,7 +295,17 @@ export function AttendanceCalendar() {
         </div>
 
         {/* Right side controls */}
-        <div className="flex items-center gap-2 self-end sm:self-auto">
+        <div className="flex items-center gap-2 flex-wrap self-end sm:self-auto">
+          {/* Year Selector */}
+          <YearSelector
+            selectedYear={currentYear}
+            onYearChange={(y) => {
+              setCurrentMonth(new Date(y, currentMonth.getMonth(), 1));
+              sounds.playClick();
+            }}
+            variant="compact"
+          />
+
           {/* Class Selector Dropdown (if multiple classes exist) */}
           {availableClasses.length > 1 && (
             <div className="relative">
