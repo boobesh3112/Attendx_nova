@@ -132,7 +132,7 @@ export function DayProgressBar() {
 
               return (
                 <div
-                  key={period.id}
+                  key={period.id ? `${period.id}-${index}` : `bar-p-${index}`}
                   className="absolute h-full bg-white/5"
                   style={{
                     left: `${left}%`,
@@ -311,9 +311,9 @@ export function DayProgressBar() {
                     Completed ({pastPeriods.length})
                   </h3>
                   <div className="space-y-2">
-                    {pastPeriods.map((period) => (
+                    {pastPeriods.map((period, index) => (
                       <div
-                        key={period.id}
+                        key={period.id ? `${period.id}-${index}` : `past-${index}`}
                         className="glass rounded-xl p-3 flex items-center gap-3 opacity-60"
                         style={{ borderLeft: `3px solid ${period.color || '#8b5cf6'}` }}
                       >
