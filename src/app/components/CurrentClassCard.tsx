@@ -1,10 +1,12 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { motion } from "motion/react";
-import { Clock, User, BookOpen, MapPin, Coffee, CheckCircle, Phone } from "lucide-react";
+import { Clock, User, BookOpen, MapPin, Coffee, CheckCircle, Phone, CalendarX, Sparkles, ArrowRight } from "lucide-react";
+import { useNavigate } from "react-router";
 import { AnimatedIcon } from "./AnimatedIcon";
 import { timetableEngine, Period } from "../utils/timetable";
 import { tts } from "../utils/tts";
 import { facultyStorage, type Faculty } from "../utils/facultyStorage";
+import { useHolidays, holidayService } from "../utils/holidays";
 
 /** Resolve a Period's facultyName to a Faculty record if one exists */
 function resolveFaculty(period: Period | null): Faculty | null {
@@ -13,6 +15,10 @@ function resolveFaculty(period: Period | null): Faculty | null {
 }
 
 export function CurrentClassCard() {
+  const navigate = useNavigate();
+  const { holidays } = useHolidays();
+  const todayHoliday = useMemo(() => holidayService.isHolidayDate(new Date(), holidays), [holidays]);
+
   const [currentPeriod, setCurrentPeriod] = useState<Period | null>(null);
   const [nextPeriod, setNextPeriod] = useState<Period | null>(null);
   const [remainingTime, setRemainingTime] = useState({ hours: 0, minutes: 0, seconds: 0 });
@@ -68,6 +74,85 @@ export function CurrentClassCard() {
 
     return () => clearInterval(interval);
   }, []);
+
+  if (todayHoliday) {
+    const isTn = todayHoliday.state === "TN";
+    const isCustom = todayHoliday.isCustom;
+    const isSunday = todayHoliday.type === "WEEKLY_OFF";
+    const color = todayHoliday.color || "#ec4899";
+
+    return (
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="glass-strong rounded-3xl p-6 relative overflow-hidden shadow-2xl border border-white/20"
+        style={{
+          borderLeft: `6px solid ${color}`,
+        }}
+      >
+        <div className="absolute inset-0 bg-gradient-to-br from-purple-900/20 via-pink-900/15 to-amber-900/10 pointer-events-none" />
+        <div
+          className="absolute -top-12 -right-12 w-40 h-40 rounded-full blur-3xl pointer-events-none"
+          style={{ background: `${color}30` }}
+        />
+
+        <div className="relative z-10">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2.5 rounded-2xl shadow-inner" style={{ backgroundColor: `${color}25` }}>
+                <CalendarX size={22} style={{ color }} />
+              </div>
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-white/60">Today's Schedule</span>
+                <h3 className="text-base font-extrabold text-white leading-tight">Holiday — Classes Suspended</h3>
+              </div>
+            </div>
+
+            <span
+              className="px-3 py-1 rounded-full text-[11px] font-bold border shadow-sm"
+              style={{ backgroundColor: `${color}30`, color: "#ffffff", borderColor: `${color}50` }}
+            >
+              {isSunday ? "Sunday Off" : isTn ? "TN State Holiday" : isCustom ? "College Declared" : "National Holiday"}
+            </span>
+          </div>
+
+          <div className="mb-5 glass p-4 rounded-2xl border border-white/10 shadow-inner">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-2xl font-black text-white tracking-tight">{todayHoliday.name}</h2>
+                {todayHoliday.localName && todayHoliday.localName !== todayHoliday.name && (
+                  <p className="text-purple-200/80 text-xs font-medium mt-0.5">{todayHoliday.localName}</p>
+                )}
+              </div>
+              <span className="text-3xl flex-shrink-0">🏖️</span>
+            </div>
+
+            {todayHoliday.note && (
+              <p className="text-white/70 text-xs mt-2 pt-2 border-t border-white/10 leading-relaxed">
+                {todayHoliday.note}
+              </p>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-3 pt-1">
+            <div className="flex items-center gap-2 text-xs text-white/70">
+              <Sparkles size={14} className="text-amber-300 animate-pulse" />
+              <span>Classes resume on next working day</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => navigate("/app/holidays")}
+              className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center gap-1.5 transition-all border border-white/15 hover:scale-105"
+            >
+              <span>View Calendar</span>
+              <ArrowRight size={13} />
+            </button>
+          </div>
+        </div>
+      </motion.div>
+    );
+  }
 
   if (status === "ended") {
     return (
