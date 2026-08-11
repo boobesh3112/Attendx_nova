@@ -908,6 +908,7 @@ function EditStudentModal({ student, onClose, onUpdate }: any) {
     hostelStatus: student.hostelStatus || "Day Scholar",
     gender: student.gender || "Male",
     semester: student.semester || "",
+    dob: student.dob || "",
     profilePhoto: student.profilePhoto || "",
   });
   const [errors, setErrors] = useState<any>({});
@@ -1009,6 +1010,10 @@ function EditStudentModal({ student, onClose, onUpdate }: any) {
             </div>
           </div>
           <StudentFormField label="Semester" value={formData.semester} onChange={v => setFormData({ ...formData, semester: v })} placeholder="e.g. 5" />
+          <CustomBirthdayPicker
+            value={formData.dob}
+            onChange={v => setFormData({ ...formData, dob: v })}
+          />
 
           <div className="grid grid-cols-2 gap-3 pt-2">
             <motion.button
