@@ -20,6 +20,7 @@ import {
   FileSpreadsheet,
   FileText,
   Download,
+  CalendarX,
 } from "lucide-react";
 import {
   format,
@@ -43,6 +44,7 @@ import { facultyStorage } from "../utils/facultyStorage";
 import { sounds } from "../utils/sounds";
 import { haptics } from "../utils/haptics";
 import { exportDailyAttendanceCSV, exportDailyAttendancePDF, getReportMetadata } from "../utils/dailyReportExporter";
+import { holidayManager } from "../utils/holidays";
 
 type StatusTab = "all" | "present" | "absent" | "onduty" | "leave";
 
@@ -318,6 +320,16 @@ export function AttendanceCalendar() {
             <Sparkles size={14} />
             Today
           </motion.button>
+
+          {/* Manage Holidays Button */}
+          <motion.button
+            whileTap={{ scale: 0.95 }}
+            onClick={() => navigate("/app/holidays")}
+            className="glass px-3 py-2 rounded-xl text-xs font-semibold text-pink-300 border border-pink-500/30 hover:bg-pink-600/20 transition-all flex items-center gap-1.5"
+          >
+            <CalendarX size={14} />
+            Holidays
+          </motion.button>
         </div>
       </motion.div>
 
@@ -381,6 +393,7 @@ export function AttendanceCalendar() {
               const isTodayCell = isToday(day);
               const isSelectedCell = selectedDate && isSameDay(day, selectedDate);
               const isWeekendCell = isWeekend(day);
+              const holidayObj = holidayManager.isHoliday(day);
               const record = attendanceData[formattedKey];
               const hasAttendance =
                 record && Array.isArray(record.records) && record.records.length > 0;
@@ -435,11 +448,22 @@ export function AttendanceCalendar() {
                     {isTodayCell && (
                       <span className="w-1.5 h-1.5 rounded-full bg-purple-400 animate-pulse" />
                     )}
+                    {holidayObj && !isTodayCell && (
+                      <span
+                        className="w-2 h-2 rounded-full"
+                        style={{ backgroundColor: holidayObj.color || "#ec4899" }}
+                        title={`Holiday: ${holidayObj.name}`}
+                      />
+                    )}
                   </div>
 
-                  {/* Attendance Dot Indicator */}
+                  {/* Attendance or Holiday Dot Indicator */}
                   <div className="my-auto flex items-center justify-center">
-                    {hasAttendance ? (
+                    {holidayObj ? (
+                      <span className="text-xs" title={`Holiday: ${holidayObj.name}`}>
+                        🏖️
+                      </span>
+                    ) : hasAttendance ? (
                       <div
                         className={`w-2.5 h-2.5 rounded-full shadow-sm transition-all ${
                           dayPresentPct >= 75
