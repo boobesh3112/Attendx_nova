@@ -103,10 +103,13 @@ export const holidayService = {
 
     try {
       const response = await fetch(`/api/holidays?country=${country}&state=${state}&year=${year}`);
-      if (response.ok) {
-        const data = await response.json();
-        if (data && Array.isArray(data.holidays)) {
-          apiHolidays = data.holidays;
+      if (response.ok && response.status !== 204) {
+        const text = await response.text();
+        if (text && text.trim().length > 0) {
+          const data = JSON.parse(text);
+          if (data && Array.isArray(data.holidays)) {
+            apiHolidays = data.holidays;
+          }
         }
       } else {
         throw new Error(`HTTP ${response.status}`);
@@ -115,27 +118,35 @@ export const holidayService = {
       console.warn("[holidayService] Primary server proxy failed, trying fallback client fetch...", primaryErr);
       // Fallback direct public API call (Nager.Date API)
       try {
-        const fallbackRes = await fetch(`https://date.nager.at/api/v3/PublicHolidays/${year}/${country}`);
-        if (fallbackRes.ok) {
-          const raw = await fallbackRes.json();
-          if (Array.isArray(raw)) {
-            apiHolidays = raw.map((item: any) => {
-              const dateStr = item.date;
-              const normName = item.name.trim();
-              const isTnState = Array.isArray(item.counties) && item.counties.some((c: string) => c.includes("TN"));
-              return {
-                id: `nager_${dateStr}_${normName.replace(/\W+/g, "_")}`,
-                date: dateStr,
-                name: normName,
-                localName: item.localName || normName,
-                type: isTnState ? "STATE_HOLIDAY" : "PUBLIC_HOLIDAY",
-                country,
-                state: isTnState ? "TN" : "ALL",
-                isHoliday: true,
-                color: isTnState ? "#f59e0b" : "#3b82f6",
-                note: isTnState ? "Tamil Nadu Regional Holiday" : "National Public Holiday",
-              };
-            });
+        const fallbackRes = await fetch(`https://date.nager.at/api/v3/PublicHolidays/${year}/${country}`, {
+          headers: {
+            "Accept": "application/json",
+            "User-Agent": "AttendX-App/1.0",
+          },
+        });
+        if (fallbackRes.ok && fallbackRes.status !== 204) {
+          const text = await fallbackRes.text();
+          if (text && text.trim().length > 0) {
+            const raw = JSON.parse(text);
+            if (Array.isArray(raw)) {
+              apiHolidays = raw.map((item: any) => {
+                const dateStr = item.date;
+                const normName = item.name.trim();
+                const isTnState = Array.isArray(item.counties) && item.counties.some((c: string) => c.includes("TN"));
+                return {
+                  id: `nager_${dateStr}_${normName.replace(/\W+/g, "_")}`,
+                  date: dateStr,
+                  name: normName,
+                  localName: item.localName || normName,
+                  type: isTnState ? "STATE_HOLIDAY" : "PUBLIC_HOLIDAY",
+                  country,
+                  state: isTnState ? "TN" : "ALL",
+                  isHoliday: true,
+                  color: isTnState ? "#f59e0b" : "#3b82f6",
+                  note: isTnState ? "Tamil Nadu Regional Holiday" : "National Public Holiday",
+                };
+              });
+            }
           }
         } else {
           throw new Error("Direct API fallback unavailable");
