@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Plus, Save, Copy, Trash2, Calendar, Clock, User, BookOpen, MapPin, CreditCard as Edit2, Coffee, Utensils, TriangleAlert as AlertTriangle } from "lucide-react";
+import { Plus, Save, Copy, Trash2, Calendar, CalendarX, Clock, User, BookOpen, MapPin, CreditCard as Edit2, Coffee, Utensils, TriangleAlert as AlertTriangle } from "lucide-react";
+import { useNavigate } from "react-router";
 import { AnimatedIcon } from "../components/AnimatedIcon";
 import { toast } from "sonner";
 import { timetableEngine, Period, TimetableData } from "../utils/timetable";
@@ -18,6 +19,7 @@ const SUBJECT_COLORS = [
 ];
 
 export function Timetable() {
+  const navigate = useNavigate();
   const [currentSet, setCurrentSet] = useState<"set1" | "set2">("set1");
   const [selectedDay, setSelectedDay] = useState(0);
   const [timetable, setTimetable] = useState<TimetableData>({
@@ -118,14 +120,26 @@ export function Timetable() {
   return (
     <div className="min-h-screen p-4 space-y-6 pb-32">
       {/* Header */}
-      <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }}>
-        <h1 className="text-2xl font-bold text-white mb-1">Timetable</h1>
-        <p className="text-white/60 text-sm">Create and manage your class schedule</p>
-        {collegeStart && collegeEnd && (
-          <p className="text-purple-400 text-xs mt-1">
-            {DAY_LABELS[selectedDay]}: {to12h(collegeStart)} – {to12h(collegeEnd)}
-          </p>
-        )}
+      <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-white mb-1">Timetable</h1>
+          <p className="text-white/60 text-sm">Create and manage your class schedule</p>
+          {collegeStart && collegeEnd && (
+            <p className="text-purple-400 text-xs mt-1">
+              {DAY_LABELS[selectedDay]}: {to12h(collegeStart)} – {to12h(collegeEnd)}
+            </p>
+          )}
+        </div>
+
+        <motion.button
+          whileHover={{ scale: 1.03 }}
+          whileTap={{ scale: 0.97 }}
+          onClick={() => navigate("/app/holidays")}
+          className="px-3.5 py-2 glass hover:bg-white/15 text-pink-300 border border-pink-500/30 rounded-xl text-xs font-semibold flex items-center gap-2 self-start sm:self-auto transition-all shadow-md shadow-pink-500/10"
+        >
+          <CalendarX size={16} />
+          <span>Declare Holiday</span>
+        </motion.button>
       </motion.div>
 
       {/* Set Selector */}
