@@ -28,6 +28,9 @@ import {
   NormalizedHoliday,
   HolidayType,
 } from "../utils/holidays";
+import { YearSelector } from "../components/YearSelector";
+import { HolidaySkeletonLoader } from "../components/HolidaySkeletonLoader";
+import { HolidayErrorBoundary } from "../components/HolidayErrorBoundary";
 import { AnimatedIcon } from "../components/AnimatedIcon";
 import { sounds } from "../utils/sounds";
 import { haptics } from "../utils/haptics";
@@ -180,123 +183,110 @@ export function HolidaysPage({ onClose, isModal = false }: HolidaysPageProps) {
   }, [holidays]);
 
   return (
-    <div className={`w-full max-w-6xl mx-auto ${isModal ? "p-4" : "p-4 md:p-6"}`}>
-      {/* Top Header & Year Selector */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-purple-600 via-pink-600 to-amber-500 flex items-center justify-center text-white shadow-lg shadow-purple-500/25">
-            <CalendarX size={24} />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-bold text-white tracking-tight">Holiday Calendar</h1>
-              {/* Year Dropdown */}
-              <div className="relative">
-                <select
-                  value={selectedYear}
-                  onChange={(e) => {
-                    const y = parseInt(e.target.value, 10);
+    <HolidayErrorBoundary onReset={() => refreshHolidays()}>
+      <div className={`w-full max-w-6xl mx-auto ${isModal ? "p-4" : "p-4 md:p-6"}`}>
+        {/* Top Header & Year Selector */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-purple-600 via-pink-600 to-amber-500 flex items-center justify-center text-white shadow-lg shadow-purple-500/25">
+              <CalendarX size={24} />
+            </div>
+            <div>
+              <div className="flex items-center gap-3">
+                <h1 className="text-2xl font-bold text-white tracking-tight">Holiday Calendar</h1>
+                {/* Reusable Year Selector */}
+                <YearSelector
+                  selectedYear={selectedYear}
+                  onYearChange={(y) => {
                     setSelectedYear(y);
                     sounds.playClick();
                   }}
-                  className="px-3 py-1 bg-gradient-to-r from-purple-600/30 to-pink-600/30 border border-purple-500/40 text-purple-200 text-sm font-bold rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-400 cursor-pointer appearance-none pr-8"
-                >
-                  {AVAILABLE_YEARS.map((y) => (
-                    <option key={y} value={y} className="bg-gray-900 text-white">
-                      {y}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown size={14} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-purple-300 pointer-events-none" />
+                  variant="dropdown"
+                />
               </div>
+              <p className="text-white/60 text-xs mt-0.5">
+                Dynamic API integration for India (IN) & Tamil Nadu (TN) regional holidays
+              </p>
             </div>
-            <p className="text-white/60 text-xs mt-0.5">
-              Dynamic API integration for India (IN) & Tamil Nadu (TN) regional holidays
-            </p>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            {/* Refresh Button */}
+            <button
+              type="button"
+              onClick={() => {
+                refreshHolidays();
+                sounds.playClick();
+                toast.info(`Fetching live holidays for ${selectedYear}...`);
+              }}
+              disabled={loading}
+              className="px-3.5 py-2 glass text-white/80 hover:text-white rounded-xl text-xs font-semibold flex items-center gap-2 hover:bg-white/15 transition-all disabled:opacity-50"
+              title="Fetch latest updates from Holiday API"
+            >
+              <RefreshCw size={14} className={loading ? "animate-spin text-purple-400" : ""} />
+              <span>Sync API</span>
+            </button>
+
+            {/* Add Custom Holiday */}
+            <button
+              type="button"
+              onClick={handleOpenAddModal}
+              className="px-4 py-2 bg-gradient-to-r from-purple-600 to-pink-600 hover:brightness-110 text-white rounded-xl text-xs font-semibold shadow-lg shadow-purple-500/30 flex items-center gap-2 transition-all"
+            >
+              <Plus size={15} />
+              <span>Custom Holiday</span>
+            </button>
+
+            {isModal && onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-2.5 glass text-white/70 hover:text-white rounded-xl hover:bg-white/20 transition-all"
+              >
+                <X size={18} />
+              </button>
+            )}
           </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          {/* Refresh Button */}
-          <button
-            type="button"
-            onClick={() => {
-              refreshHolidays();
-              sounds.playClick();
-              toast.info(`Fetching live holidays for ${selectedYear}...`);
-            }}
-            disabled={loading}
-            className="px-3.5 py-2 glass text-white/80 hover:text-white rounded-xl text-xs font-semibold flex items-center gap-2 hover:bg-white/15 transition-all disabled:opacity-50"
-            title="Fetch latest updates from Holiday API"
-          >
-            <RefreshCw size={14} className={loading ? "animate-spin text-purple-400" : ""} />
-            <span>Sync API</span>
-          </button>
+        {/* Sync Status Banner */}
+        <div className="mb-6 rounded-2xl p-3 glass border border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2">
+            {status === "live" ? (
+              <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-semibold">
+                <CheckCircle2 size={13} /> Live API Synchronized
+              </span>
+            ) : status === "cached" ? (
+              <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30 font-semibold">
+                <CheckCircle2 size={13} /> Local Cache Active
+              </span>
+            ) : status === "offline_cache" ? (
+              <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold">
+                <AlertTriangle size={13} /> Offline Cache
+              </span>
+            ) : (
+              <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-500/20 text-red-300 border border-red-500/30 font-semibold">
+                <AlertTriangle size={13} /> Holiday Data Unavailable
+              </span>
+            )}
 
-          {/* Add Custom Holiday */}
-          <button
-            type="button"
-            onClick={handleOpenAddModal}
-            className="px-4 py-2 bg-gradient-to-r from-purple-600 to-pink-600 hover:brightness-110 text-white rounded-xl text-xs font-semibold shadow-lg shadow-purple-500/30 flex items-center gap-2 transition-all"
-          >
-            <Plus size={15} />
-            <span>Custom Holiday</span>
-          </button>
+            <span className="text-white/50 hidden sm:inline">|</span>
+            <span className="text-white/60">
+              {lastFetched
+                ? `Holiday data last updated: ${format(parseISO(lastFetched), "MMM d, yyyy, hh:mm a")}`
+                : "Not synced yet"}
+            </span>
+          </div>
 
-          {isModal && onClose && (
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-2.5 glass text-white/70 hover:text-white rounded-xl hover:bg-white/20 transition-all"
-            >
-              <X size={18} />
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Sync Status Banner */}
-      <div className="mb-6 rounded-2xl p-3 glass border border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-2">
-          {status === "live" ? (
-            <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-semibold">
-              <CheckCircle2 size={13} /> Live API Synchronized
-            </span>
-          ) : status === "cached" ? (
-            <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30 font-semibold">
-              <CheckCircle2 size={13} /> Local Cache Active
-            </span>
-          ) : status === "offline_cache" ? (
-            <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold">
-              <AlertTriangle size={13} /> Offline Cache
-            </span>
-          ) : (
-            <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-500/20 text-red-300 border border-red-500/30 font-semibold">
-              <AlertTriangle size={13} /> Holiday Data Unavailable
-            </span>
-          )}
-
-          <span className="text-white/50 hidden sm:inline">|</span>
-          <span className="text-white/60">
-            {lastFetched
-              ? `Holiday data last updated: ${format(parseISO(lastFetched), "MMM d, yyyy, hh:mm a")}`
-              : "Not synced yet"}
-          </span>
+          <div className="text-white/40 text-[11px] font-mono">
+            Target Region: <span className="text-pink-300 font-semibold">IN-TN ({selectedYear})</span>
+          </div>
         </div>
 
-        <div className="text-white/40 text-[11px] font-mono">
-          Target Region: <span className="text-pink-300 font-semibold">IN-TN ({selectedYear})</span>
-        </div>
-      </div>
-
-      {/* Loading Skeleton */}
-      {loading ? (
-        <div className="py-12 text-center glass-card rounded-2xl border border-white/10">
-          <RefreshCw size={36} className="animate-spin text-purple-400 mx-auto mb-3" />
-          <p className="text-white font-semibold text-base">Fetching holiday calendar...</p>
-          <p className="text-white/50 text-xs mt-1">Retrieving official Indian & Tamil Nadu holidays for {selectedYear}</p>
-        </div>
-      ) : (
+        {/* Loading Skeleton */}
+        {loading ? (
+          <HolidaySkeletonLoader />
+        ) : (
         <>
           {/* Upcoming Holiday Spotlight Widget */}
           {upcomingHoliday && (
@@ -654,7 +644,8 @@ export function HolidaysPage({ onClose, isModal = false }: HolidaysPageProps) {
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+      </div>
+    </HolidayErrorBoundary>
   );
 }
 
