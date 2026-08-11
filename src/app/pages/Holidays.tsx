@@ -70,6 +70,7 @@ export function HolidaysPage({ onClose, isModal = false }: HolidaysPageProps) {
   // Modal / Form state for Add Custom Holiday
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingHoliday, setEditingHoliday] = useState<NormalizedHoliday | null>(null);
+  const [holidayToDelete, setHolidayToDelete] = useState<NormalizedHoliday | null>(null);
 
   // Form Fields
   const [formName, setFormName] = useState("");
@@ -124,13 +125,23 @@ export function HolidaysPage({ onClose, isModal = false }: HolidaysPageProps) {
     resetForm();
   };
 
-  const handleDeleteCustomHoliday = (id: string, name: string) => {
-    if (confirm(`Are you sure you want to delete custom holiday "${name}"?`)) {
-      holidayService.deleteCustomHoliday(id);
-      toast.success("Custom holiday removed");
-      sounds.playClick();
-      haptics.light();
-    }
+  const handleConfirmDelete = () => {
+    if (!holidayToDelete) return;
+    const target = holidayToDelete;
+    holidayService.deleteHoliday(target.id, target.name, target.date);
+    toast.success(`Deleted holiday "${target.name}"`, {
+      action: {
+        label: "Undo",
+        onClick: () => {
+          holidayService.restoreHoliday(target.id);
+          toast.info(`Restored "${target.name}"`);
+        },
+      },
+    });
+    activityLog.add("holiday_removed", `Deleted holiday: ${target.name}`);
+    sounds.playClick();
+    haptics.light();
+    setHolidayToDelete(null);
   };
 
   // Filtered list
@@ -211,6 +222,23 @@ export function HolidaysPage({ onClose, isModal = false }: HolidaysPageProps) {
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            {/* Restore Deleted Button */}
+            {holidayService.hasDeletedHolidays() && (
+              <button
+                type="button"
+                onClick={() => {
+                  holidayService.restoreAllHolidays();
+                  sounds.playClick();
+                  toast.success("Restored all deleted holidays");
+                }}
+                className="px-3.5 py-2 glass text-amber-300 hover:text-amber-200 border border-amber-500/30 rounded-xl text-xs font-semibold flex items-center gap-1.5 hover:bg-amber-500/20 transition-all"
+                title="Restore all previously deleted holidays"
+              >
+                <RefreshCw size={13} />
+                <span>Restore Deleted</span>
+              </button>
+            )}
+
             {/* Refresh Button */}
             <button
               type="button"
@@ -480,16 +508,18 @@ export function HolidaysPage({ onClose, isModal = false }: HolidaysPageProps) {
                         </div>
                       </div>
 
-                      {isCustom && (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteCustomHoliday(h.id, h.name)}
-                          className="p-1.5 rounded-lg glass text-red-400 hover:text-red-300 hover:bg-red-500/20 transition-all opacity-80 group-hover:opacity-100"
-                          title="Delete custom holiday"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHolidayToDelete(h);
+                          sounds.playClick();
+                          haptics.light();
+                        }}
+                        className="p-1.5 rounded-lg glass text-red-400 hover:text-red-300 hover:bg-red-500/20 transition-all opacity-80 group-hover:opacity-100"
+                        title={`Delete holiday "${h.name}"`}
+                      >
+                        <Trash2 size={13} />
+                      </button>
                     </div>
 
                     {h.note && (
@@ -640,6 +670,69 @@ export function HolidaysPage({ onClose, isModal = false }: HolidaysPageProps) {
                   </button>
                 </div>
               </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Delete Confirmation Modal */}
+      <AnimatePresence>
+        {holidayToDelete && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setHolidayToDelete(null)}
+            className="fixed inset-0 bg-black/80 backdrop-blur-md z-[90] flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{ scale: 0.9, y: 15 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.9, y: 15 }}
+              onClick={(e) => e.stopPropagation()}
+              className="glass-strong rounded-3xl p-6 max-w-sm w-full border border-white/20 shadow-2xl relative"
+            >
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 rounded-2xl bg-red-500/20 border border-red-500/30 flex items-center justify-center text-red-400 flex-shrink-0">
+                  <Trash2 size={20} />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-white">Delete Holiday</h3>
+                  <p className="text-white/50 text-xs">Confirm removal from calendar</p>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-white/5 border border-white/10 mb-6 space-y-1">
+                <p className="text-white font-semibold text-sm">{holidayToDelete.name}</p>
+                <p className="text-purple-300 font-mono text-xs">
+                  {holidayToDelete.date ? format(parseISO(holidayToDelete.date), "EEEE, MMMM d, yyyy") : "Date Unspecified"}
+                </p>
+                {holidayToDelete.note && (
+                  <p className="text-white/60 text-xs mt-1 italic">{holidayToDelete.note}</p>
+                )}
+              </div>
+
+              <p className="text-white/60 text-xs mb-6">
+                Are you sure you want to delete this holiday? You can restore it anytime using the "Restore Deleted" button.
+              </p>
+
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setHolidayToDelete(null)}
+                  className="px-4 py-2.5 glass text-white/70 hover:text-white rounded-xl text-xs font-semibold hover:bg-white/15 transition-all"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmDelete}
+                  className="px-4 py-2.5 bg-red-500 hover:bg-red-600 text-white rounded-xl text-xs font-semibold shadow-lg shadow-red-500/30 flex items-center gap-1.5 transition-all"
+                >
+                  <Trash2 size={14} />
+                  <span>Delete Holiday</span>
+                </button>
+              </div>
             </motion.div>
           </motion.div>
         )}
