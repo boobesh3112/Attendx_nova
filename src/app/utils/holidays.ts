@@ -29,7 +29,23 @@ export interface HolidayFetchResult {
 }
 
 const CUSTOM_HOLIDAYS_KEY = "attendx_custom_holidays";
+const DELETED_HOLIDAYS_KEY = "attendx_deleted_holidays";
 const CACHE_PREFIX = "attendx_holidays_cache";
+
+function loadDeletedHolidayIds(): string[] {
+  try {
+    const raw = localStorage.getItem(DELETED_HOLIDAYS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveDeletedHolidayIds(list: string[]): void {
+  try {
+    localStorage.setItem(DELETED_HOLIDAYS_KEY, JSON.stringify(list));
+  } catch {}
+}
 
 function getCacheKey(country: string, state: string, year: number): string {
   return `${CACHE_PREFIX}_${country}-${state}-${year}`;
@@ -255,12 +271,15 @@ export const holidayService = {
     ...sources: NormalizedHoliday[][]
   ): NormalizedHoliday[] {
     const map = new Map<string, NormalizedHoliday>();
+    const deletedSet = new Set(loadDeletedHolidayIds());
 
     for (const list of sources) {
       if (!Array.isArray(list)) continue;
       for (const h of list) {
         if (!h || !h.date) continue;
+        if (deletedSet.has(h.id)) continue;
         const key = `${h.date}_${(h.name || "").toLowerCase().replace(/\W+/g, "")}`;
+        if (deletedSet.has(key)) continue;
         map.set(key, h);
       }
     }
@@ -339,10 +358,42 @@ export const holidayService = {
     return newEntry;
   },
 
-  deleteCustomHoliday(id: string): void {
+  deleteHoliday(id: string, name?: string, date?: string): void {
     const customList = loadCustomHolidays();
     saveCustomHolidays(customList.filter((h) => h.id !== id));
+
+    const deletedIds = loadDeletedHolidayIds();
+    const updatedDeleted = [...deletedIds];
+    if (!updatedDeleted.includes(id)) {
+      updatedDeleted.push(id);
+    }
+    if (date && name) {
+      const key = `${date}_${name.toLowerCase().replace(/\W+/g, "")}`;
+      if (!updatedDeleted.includes(key)) {
+        updatedDeleted.push(key);
+      }
+    }
+    saveDeletedHolidayIds(updatedDeleted);
     window.dispatchEvent(new CustomEvent("holidays-updated", { detail: null }));
+  },
+
+  deleteCustomHoliday(id: string): void {
+    this.deleteHoliday(id);
+  },
+
+  restoreHoliday(id: string): void {
+    const deletedIds = loadDeletedHolidayIds();
+    saveDeletedHolidayIds(deletedIds.filter((dId) => dId !== id));
+    window.dispatchEvent(new CustomEvent("holidays-updated", { detail: null }));
+  },
+
+  restoreAllHolidays(): void {
+    saveDeletedHolidayIds([]);
+    window.dispatchEvent(new CustomEvent("holidays-updated", { detail: null }));
+  },
+
+  hasDeletedHolidays(): boolean {
+    return loadDeletedHolidayIds().length > 0;
   },
 };
 
