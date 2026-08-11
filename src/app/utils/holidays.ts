@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { getDefaultHolidaysForYear } from "../data/defaultHolidays";
 
 export type HolidayType = "PUBLIC_HOLIDAY" | "STATE_HOLIDAY" | "FESTIVAL" | "CUSTOM" | "WEEKLY_OFF";
 
@@ -71,6 +72,7 @@ export const holidayService = {
     const forceRefresh = !!params?.forceRefresh;
 
     const cacheKey = getCacheKey(country, state, year);
+    const defaults = getDefaultHolidaysForYear(year);
 
     // 1. Check local cache if not forcing refresh
     if (!forceRefresh) {
@@ -79,11 +81,11 @@ export const holidayService = {
         if (cachedRaw) {
           const cached: HolidayFetchResult = JSON.parse(cachedRaw);
           if (cached && Array.isArray(cached.holidays)) {
-            // Merge with any custom user declared holidays
+            // Merge defaults + cached + custom user declared holidays
             const custom = loadCustomHolidays().filter(
               (h) => h.date && parseInt(h.date.split("-")[0], 10) === year
             );
-            const combined = holidayService.mergeAndDeduplicate(cached.holidays, custom);
+            const combined = holidayService.mergeAndDeduplicate(defaults, cached.holidays, custom);
             return {
               ...cached,
               status: "cached",
@@ -202,7 +204,7 @@ export const holidayService = {
       const custom = loadCustomHolidays().filter(
         (h) => h.date && parseInt(h.date.split("-")[0], 10) === year
       );
-      const combined = holidayService.mergeAndDeduplicate(apiHolidays, custom);
+      const combined = holidayService.mergeAndDeduplicate(defaults, apiHolidays, custom);
 
       // Dispatch event to notify UI
       window.dispatchEvent(new CustomEvent("holidays-updated", { detail: combined }));
@@ -217,57 +219,50 @@ export const holidayService = {
       };
     }
 
-    // If API failed, attempt to return stale cached data gracefully
+    // If API failed or offline, attempt to return cached or default CSV holidays gracefully
+    const custom = loadCustomHolidays().filter(
+      (h) => h.date && parseInt(h.date.split("-")[0], 10) === year
+    );
+
+    let cachedHolidays: NormalizedHoliday[] = [];
     try {
       const cachedRaw = localStorage.getItem(cacheKey);
       if (cachedRaw) {
         const cached: HolidayFetchResult = JSON.parse(cachedRaw);
         if (cached && Array.isArray(cached.holidays)) {
-          const custom = loadCustomHolidays().filter(
-            (h) => h.date && parseInt(h.date.split("-")[0], 10) === year
-          );
-          const combined = holidayService.mergeAndDeduplicate(cached.holidays, custom);
-          return {
-            ...cached,
-            status: "offline_cache",
-            holidays: combined,
-            error: "Using cached holiday data (offline / API issue)",
-          };
+          cachedHolidays = cached.holidays;
         }
       }
     } catch {}
 
-    // No cache & API failed
+    const fallbackCombined = holidayService.mergeAndDeduplicate(defaults, cachedHolidays, custom);
+
     return {
       year,
       country,
       state,
       fetchedAt,
-      status: "failed",
-      holidays: [],
-      error: fetchError || "Holiday data unavailable",
+      status: cachedHolidays.length > 0 ? "offline_cache" : "cached",
+      holidays: fallbackCombined,
+      error: fetchError || undefined,
     };
   },
 
   /**
-   * Deduplicates holidays using date + normalized name
+   * Deduplicates holidays using date + normalized name from multiple sources
    */
   mergeAndDeduplicate(
-    apiHolidays: NormalizedHoliday[],
-    customHolidays: NormalizedHoliday[]
+    ...sources: NormalizedHoliday[][]
   ): NormalizedHoliday[] {
     const map = new Map<string, NormalizedHoliday>();
 
-    for (const h of apiHolidays) {
-      if (!h.date) continue;
-      const key = `${h.date}_${(h.name || "").toLowerCase().replace(/\W+/g, "")}`;
-      map.set(key, h);
-    }
-
-    for (const ch of customHolidays) {
-      if (!ch.date) continue;
-      const key = `${ch.date}_${(ch.name || "").toLowerCase().replace(/\W+/g, "")}`;
-      map.set(key, { ...ch, isCustom: true });
+    for (const list of sources) {
+      if (!Array.isArray(list)) continue;
+      for (const h of list) {
+        if (!h || !h.date) continue;
+        const key = `${h.date}_${(h.name || "").toLowerCase().replace(/\W+/g, "")}`;
+        map.set(key, h);
+      }
     }
 
     const list = Array.from(map.values());
@@ -386,8 +381,14 @@ export const holidayManager = {
  */
 export function useHolidays(year?: number) {
   const targetYear = year || new Date().getFullYear();
-  const [holidays, setHolidays] = useState<NormalizedHoliday[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [holidays, setHolidays] = useState<NormalizedHoliday[]>(() => {
+    const defaults = getDefaultHolidaysForYear(targetYear);
+    const custom = loadCustomHolidays().filter(
+      (h) => h.date && parseInt(h.date.split("-")[0], 10) === targetYear
+    );
+    return holidayService.mergeAndDeduplicate(defaults, custom);
+  });
+  const [loading, setLoading] = useState<boolean>(false);
   const [lastFetched, setLastFetched] = useState<string | null>(null);
   const [status, setStatus] = useState<"live" | "cached" | "offline_cache" | "failed">("live");
   const [error, setError] = useState<string | null>(null);
