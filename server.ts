@@ -49,36 +49,51 @@ async function startServer() {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 6000);
 
-        const response = await fetch(nagerUrl, { signal: controller.signal });
+        const response = await fetch(nagerUrl, {
+          signal: controller.signal,
+          headers: {
+            "Accept": "application/json",
+            "User-Agent": "AttendX-App/1.0",
+          },
+        });
         clearTimeout(timeoutId);
 
-        if (response.ok) {
-          const rawList = await response.json();
-          if (Array.isArray(rawList)) {
-            for (const item of rawList) {
-              if (!item.date || !item.name) continue;
-              const dateStr = item.date;
-              const normName = item.name.trim();
-              const key = `${dateStr}_${normName.toLowerCase().replace(/\W+/g, "")}`;
+        if (response.ok && response.status !== 204) {
+          const text = await response.text();
+          if (text && text.trim().length > 0) {
+            let rawList: any[] = [];
+            try {
+              rawList = JSON.parse(text);
+            } catch {
+              rawList = [];
+            }
 
-              if (seenKeys.has(key)) continue;
-              seenKeys.add(key);
+            if (Array.isArray(rawList)) {
+              for (const item of rawList) {
+                if (!item.date || !item.name) continue;
+                const dateStr = item.date;
+                const normName = item.name.trim();
+                const key = `${dateStr}_${normName.toLowerCase().replace(/\W+/g, "")}`;
 
-              const isTnState = Array.isArray(item.counties) && item.counties.some((c: string) => c.includes("TN"));
-              const isGlobal = item.global || !item.counties || item.counties.length === 0;
+                if (seenKeys.has(key)) continue;
+                seenKeys.add(key);
 
-              normalizedHolidays.push({
-                id: `nager_${dateStr}_${normName.replace(/\W+/g, "_")}`,
-                date: dateStr,
-                name: normName,
-                localName: item.localName || normName,
-                type: isTnState ? "STATE_HOLIDAY" : "PUBLIC_HOLIDAY",
-                country,
-                state: isTnState ? "TN" : isGlobal ? "ALL" : (item.counties[0] || "ALL"),
-                isHoliday: true,
-                color: isTnState ? "#f59e0b" : "#3b82f6",
-                note: isTnState ? "Tamil Nadu Regional Holiday" : "National Public Holiday",
-              });
+                const isTnState = Array.isArray(item.counties) && item.counties.some((c: string) => c.includes("TN"));
+                const isGlobal = item.global || !item.counties || item.counties.length === 0;
+
+                normalizedHolidays.push({
+                  id: `nager_${dateStr}_${normName.replace(/\W+/g, "_")}`,
+                  date: dateStr,
+                  name: normName,
+                  localName: item.localName || normName,
+                  type: isTnState ? "STATE_HOLIDAY" : "PUBLIC_HOLIDAY",
+                  country,
+                  state: isTnState ? "TN" : isGlobal ? "ALL" : (item.counties[0] || "ALL"),
+                  isHoliday: true,
+                  color: isTnState ? "#f59e0b" : "#3b82f6",
+                  note: isTnState ? "Tamil Nadu Regional Holiday" : "National Public Holiday",
+                });
+              }
             }
           }
         }
@@ -92,33 +107,48 @@ async function startServer() {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 6000);
 
-        const response = await fetch(openUrl, { signal: controller.signal });
+        const response = await fetch(openUrl, {
+          signal: controller.signal,
+          headers: {
+            "Accept": "application/json",
+            "User-Agent": "AttendX-App/1.0",
+          },
+        });
         clearTimeout(timeoutId);
 
-        if (response.ok) {
-          const rawList = await response.json();
-          if (Array.isArray(rawList)) {
-            for (const item of rawList) {
-              const dateStr = item.startDate;
-              const normName = item.name?.[0]?.text || item.comment?.[0]?.text;
-              if (!dateStr || !normName) continue;
+        if (response.ok && response.status !== 204) {
+          const text = await response.text();
+          if (text && text.trim().length > 0) {
+            let rawList: any[] = [];
+            try {
+              rawList = JSON.parse(text);
+            } catch {
+              rawList = [];
+            }
 
-              const key = `${dateStr}_${normName.toLowerCase().replace(/\W+/g, "")}`;
-              if (seenKeys.has(key)) continue;
-              seenKeys.add(key);
+            if (Array.isArray(rawList)) {
+              for (const item of rawList) {
+                const dateStr = item.startDate;
+                const normName = item.name?.[0]?.text || item.comment?.[0]?.text;
+                if (!dateStr || !normName) continue;
 
-              normalizedHolidays.push({
-                id: `open_${dateStr}_${normName.replace(/\W+/g, "_")}`,
-                date: dateStr,
-                name: normName,
-                localName: normName,
-                type: "PUBLIC_HOLIDAY",
-                country,
-                state: "ALL",
-                isHoliday: true,
-                color: "#8b5cf6",
-                note: "Official Public Holiday",
-              });
+                const key = `${dateStr}_${normName.toLowerCase().replace(/\W+/g, "")}`;
+                if (seenKeys.has(key)) continue;
+                seenKeys.add(key);
+
+                normalizedHolidays.push({
+                  id: `open_${dateStr}_${normName.replace(/\W+/g, "_")}`,
+                  date: dateStr,
+                  name: normName,
+                  localName: normName,
+                  type: "PUBLIC_HOLIDAY",
+                  country,
+                  state: "ALL",
+                  isHoliday: true,
+                  color: "#8b5cf6",
+                  note: "Official Public Holiday",
+                });
+              }
             }
           }
         }
