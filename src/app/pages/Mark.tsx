@@ -86,53 +86,76 @@ function getStudentAttendancePct(studentId: string, allAttendance: Record<string
   return total === 0 ? 100 : Math.round((present / total) * 100);
 }
 
+function byRollNo(a: any, b: any): number {
+  return String(a.rollNo ?? "").localeCompare(String(b.rollNo ?? ""), undefined, { numeric: true });
+}
+
 function sortStudents(
   students: any[],
   sortKey: SortKey,
   attendance: Record<string, AttendanceStatus>,
-  allAttendance: Record<string, any>
+  allAttendance: Record<string, any>,
+  markOrder: string[] = []
 ): any[] {
   const arr = [...students];
   switch (sortKey) {
     case "rollNo":
-      return arr.sort((a, b) => (a.rollNo || "").localeCompare(b.rollNo || "", undefined, { numeric: true }));
+      return arr.sort(byRollNo);
     case "nameAZ":
-      return arr.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+      return arr.sort((a, b) => String(a.name ?? "").localeCompare(String(b.name ?? "")));
     case "nameZA":
-      return arr.sort((a, b) => (b.name || "").localeCompare(a.name || ""));
+      return arr.sort((a, b) => String(b.name ?? "").localeCompare(String(a.name ?? "")));
     case "highestPct":
-      return arr.sort((a, b) => getStudentAttendancePct(b.id, allAttendance) - getStudentAttendancePct(a.id, allAttendance));
+      return arr.sort((a, b) => getStudentAttendancePct(b.id, allAttendance) - getStudentAttendancePct(a.id, allAttendance) || byRollNo(a, b));
     case "lowestPct":
-      return arr.sort((a, b) => getStudentAttendancePct(a.id, allAttendance) - getStudentAttendancePct(b.id, allAttendance));
+      return arr.sort((a, b) => getStudentAttendancePct(a.id, allAttendance) - getStudentAttendancePct(b.id, allAttendance) || byRollNo(a, b));
     case "presentFirst":
-      return arr.sort((a, b) => (attendance[b.id] === "present" ? 1 : 0) - (attendance[a.id] === "present" ? 1 : 0));
+      return arr.filter(s => attendance[s.id] === "present").sort(byRollNo).concat(
+             arr.filter(s => attendance[s.id] !== "present").sort(byRollNo));
     case "absentFirst":
-      return arr.sort((a, b) => (attendance[b.id] === "absent" ? 1 : 0) - (attendance[a.id] === "absent" ? 1 : 0));
+      return arr.filter(s => attendance[s.id] === "absent").sort(byRollNo).concat(
+             arr.filter(s => attendance[s.id] !== "absent").sort(byRollNo));
     case "odFirst":
-      return arr.sort((a, b) => (attendance[b.id] === "onduty" ? 1 : 0) - (attendance[a.id] === "onduty" ? 1 : 0));
+      return arr.filter(s => attendance[s.id] === "onduty").sort(byRollNo).concat(
+             arr.filter(s => attendance[s.id] !== "onduty").sort(byRollNo));
     case "leaveFirst":
-      return arr.sort((a, b) => (attendance[b.id] === "leave" ? 1 : 0) - (attendance[a.id] === "leave" ? 1 : 0));
+      return arr.filter(s => attendance[s.id] === "leave").sort(byRollNo).concat(
+             arr.filter(s => attendance[s.id] !== "leave").sort(byRollNo));
     case "dayScholar":
-      return arr.filter(s => s.category === "Day Scholar" || !s.hosteller).concat(
-             arr.filter(s => s.category !== "Day Scholar" && s.hosteller));
+      return arr.filter(s => s.category === "Day Scholar" || !s.hosteller).sort(byRollNo).concat(
+             arr.filter(s => s.category !== "Day Scholar" && s.hosteller).sort(byRollNo));
     case "hosteller":
-      return arr.filter(s => s.hosteller || s.category === "Hosteller").concat(
-             arr.filter(s => !s.hosteller && s.category !== "Hosteller"));
+      return arr.filter(s => s.hosteller || s.category === "Hosteller").sort(byRollNo).concat(
+             arr.filter(s => !s.hosteller && s.category !== "Hosteller").sort(byRollNo));
     case "registerNo":
-      return arr.sort((a, b) => (a.registerNo || a.regNo || "").localeCompare(b.registerNo || b.regNo || "", undefined, { numeric: true }));
-    case "recentlyMarked":
-      return arr.sort((a, b) => (attendance[b.id] ? 1 : 0) - (attendance[a.id] ? 1 : 0));
+      return arr.sort((a, b) => String(a.registerNo ?? a.regNo ?? "").localeCompare(String(b.registerNo ?? b.regNo ?? ""), undefined, { numeric: true }));
+    case "recentlyMarked": {
+      // markOrder holds studentIds in the order they were marked this session, oldest → newest.
+      const rank = (id: string) => markOrder.indexOf(id);
+      return arr.sort((a, b) => {
+        const ra = rank(a.id), rb = rank(b.id);
+        if (ra === -1 && rb === -1) return byRollNo(a, b);
+        if (ra === -1) return 1;  // unmarked go last
+        if (rb === -1) return -1;
+        return rb - ra; // most recently marked first
+      });
+    }
     case "notYetMarked":
-      return arr.sort((a, b) => (!attendance[a.id] ? -1 : 1) - (!attendance[b.id] ? -1 : 1));
+      return arr.filter(s => !attendance[s.id]).sort(byRollNo).concat(
+             arr.filter(s => !!attendance[s.id]).sort(byRollNo));
     case "defaulters":
-      return arr.filter(s => getStudentAttendancePct(s.id, allAttendance) < 75).concat(
-             arr.filter(s => getStudentAttendancePct(s.id, allAttendance) >= 75));
-    case "above90":
-      return arr.filter(s => getStudentAttendancePct(s.id, allAttendance) >= 90).concat(
-             arr.filter(s => getStudentAttendancePct(s.id, allAttendance) < 90));
     case "below75":
-      return arr.filter(s => getStudentAttendancePct(s.id, allAttendance) < 75).concat(
-             arr.filter(s => getStudentAttendancePct(s.id, allAttendance) >= 75));
+      return arr.filter(s => getStudentAttendancePct(s.id, allAttendance) < 75)
+                .sort((a, b) => getStudentAttendancePct(a.id, allAttendance) - getStudentAttendancePct(b.id, allAttendance) || byRollNo(a, b))
+                .concat(
+             arr.filter(s => getStudentAttendancePct(s.id, allAttendance) >= 75)
+                .sort((a, b) => getStudentAttendancePct(a.id, allAttendance) - getStudentAttendancePct(b.id, allAttendance) || byRollNo(a, b)));
+    case "above90":
+      return arr.filter(s => getStudentAttendancePct(s.id, allAttendance) >= 90)
+                .sort((a, b) => getStudentAttendancePct(b.id, allAttendance) - getStudentAttendancePct(a.id, allAttendance) || byRollNo(a, b))
+                .concat(
+             arr.filter(s => getStudentAttendancePct(s.id, allAttendance) < 90)
+                .sort((a, b) => getStudentAttendancePct(b.id, allAttendance) - getStudentAttendancePct(a.id, allAttendance) || byRollNo(a, b)));
     default:
       return arr;
   }
@@ -149,6 +172,8 @@ export function Mark() {
   const [sortKey, setSortKey]             = useState<SortKey>(() => (localStorage.getItem(SORT_PERSIST_KEY) as SortKey) || "rollNo");
   const [showSortSheet, setShowSortSheet] = useState(false);
   const [search, setSearch]               = useState("");
+  const [markOrder, setMarkOrder]         = useState<string[]>([]);
+  const [nowTick, setNowTick]             = useState(0);
 
   const today = useMemo(() => format(new Date(), "yyyy-MM-dd"), []);
 
@@ -161,16 +186,25 @@ export function Mark() {
       todayAttendance.records.forEach((r: StudentAttendance) => { map[r.studentId] = r.status; });
       setAttendance(map);
       setIsLocked(todayAttendance.locked || false);
+      // Approximate initial mark order from the saved record order.
+      setMarkOrder(todayAttendance.records.map((r: StudentAttendance) => r.studentId));
     }
     setAllAttendance(storage.getAttendance());
   }, [today]);
 
+  // Keep "current period" / break-time status live instead of frozen at mount.
+  useEffect(() => {
+    const id = setInterval(() => setNowTick(t => t + 1), 30000);
+    return () => clearInterval(id);
+  }, []);
+
   const isBreakTime = useMemo(() => {
     const status = timetableEngine.getClassStatus();
     return status === "break" || status === "lunch";
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nowTick]);
 
-  const currentPeriod = timetableEngine.getCurrentPeriod();
+  const currentPeriod = useMemo(() => timetableEngine.getCurrentPeriod(), [nowTick]);
 
   const shouldShowWhatsAppReminder = Object.keys(attendance).length > 0;
 
@@ -179,6 +213,7 @@ export function Mark() {
     const newAttendance: Record<string, AttendanceStatus> = {};
     students.forEach(s => { newAttendance[s.id] = status; });
     setAttendance(newAttendance);
+    setMarkOrder(students.map(s => s.id));
     haptics.success(); sounds.playSuccess();
     toast.success(`Marked all as ${status}`);
   };
@@ -186,6 +221,7 @@ export function Mark() {
   const handleMarkStudent = (studentId: string, status: AttendanceStatus) => {
     if (isLocked) { toast.error("Attendance is locked. Unlock to edit."); haptics.error(); sounds.playError(); return; }
     setAttendance(prev => ({ ...prev, [studentId]: status }));
+    setMarkOrder(prev => [...prev.filter(id => id !== studentId), studentId]);
     haptics.light(); sounds.playClick();
   };
 
@@ -256,47 +292,37 @@ export function Mark() {
     const setupData = JSON.parse(localStorage.getItem("setupData") || "{}");
     const user = storage.getUser() || {};
     const tutorEmail = setupData.tutorEmail || user.email || "";
+    if (!tutorEmail) { toast.error("Tutor email not set"); return; }
 
     const now = new Date();
     const hours = now.getHours();
     let greeting = hours < 12 ? "Good Morning" : hours < 17 ? "Good Afternoon" : "Good Evening";
     const absentStudents = students.filter(s => attendance[s.id] === "absent");
     const onDutyStudents = students.filter(s => attendance[s.id] === "onduty");
-    const presentStudents = students.filter(s => attendance[s.id] === "present");
 
     const className = setupData.className || [setupData.department, setupData.semester ? `Sem ${setupData.semester}` : "", setupData.section ? `Sec ${setupData.section}` : ""].filter(Boolean).join(" - ") || "Class";
     const formattedDate = format(new Date(today), "dd MMMM yyyy");
 
     const subject = `Daily Attendance Report - ${className} (${formattedDate})`;
 
-    let message = `${greeting} Sir/Ma'am,\n\n`;
-    message += `Here is the daily attendance summary for ${className} on ${formattedDate}:\n\n`;
-    message += `Summary:\n`;
-    message += `• Present: ${presentStudents.length}\n`;
-    message += `• Absent: ${absentStudents.length}\n`;
-    message += `• On Duty: ${onDutyStudents.length}\n`;
-    message += `• Total Students: ${students.length}\n\n`;
+    // Same message shape as the WhatsApp report
+    let message = `${greeting} Sir/Ma'am,\n\nToday's absentees:\n\n`;
+    if (absentStudents.length > 0) absentStudents.forEach((s, i) => { message += `${i + 1}. ${s.name} (${s.rollNo})\n`; });
+    else message += "None\n";
+    if (onDutyStudents.length > 0) { message += `\nOn Duty:\n\n`; onDutyStudents.forEach((s, i) => { message += `${i + 1}. ${s.name} (${s.rollNo})\n`; }); }
+    message += `\nThank You`;
 
-    message += `Today's Absentees:\n`;
-    if (absentStudents.length > 0) {
-      absentStudents.forEach((s, i) => { message += `${i + 1}. ${s.name} (${s.rollNo})\n`; });
-    } else {
-      message += "None (100% Attendance)\n";
-    }
+    const url = provider === "gmail"
+      ? `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(tutorEmail)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`
+      : `mailto:${encodeURIComponent(tutorEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`;
 
-    if (onDutyStudents.length > 0) {
-      message += `\nOn Duty:\n`;
-      onDutyStudents.forEach((s, i) => { message += `${i + 1}. ${s.name} (${s.rollNo})\n`; });
-    }
-
-    const sender = user.name || setupData.name || "Class Representative";
-    message += `\nThank You,\n${sender}\nAttendX Nova`;
-
-    let url = "";
-    if (provider === "gmail") {
-      url = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(tutorEmail)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`;
-    } else {
-      url = `mailto:${encodeURIComponent(tutorEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`;
+    // mailto/Gmail-web links can't carry a file attachment — download the PDF
+    // alongside so it's ready in Downloads for the user to attach manually.
+    try {
+      const meta = getReportMetadata();
+      exportDailyAttendancePDF({ dateStr: today, students, attendanceMap: attendance, ...meta });
+    } catch {
+      // non-fatal — email still opens even if PDF export fails
     }
 
     const a = document.createElement("a");
@@ -309,13 +335,7 @@ export function Mark() {
       if (document.body.contains(a)) document.body.removeChild(a);
     }, 300);
 
-    try {
-      navigator.clipboard.writeText(`Subject: ${subject}\n\n${message}`);
-      toast.success(provider === "gmail" ? "Opening Gmail Web... (Report copied to clipboard)" : "Opening Email app... (Report copied to clipboard)");
-    } catch {
-      toast.success("Opening Email app...");
-    }
-
+    toast.success("Opening Email app... PDF downloaded — attach it before sending");
     haptics.medium();
     sounds.playNotification();
     activityLog.add("email_report_sent", `Daily attendance report opened for email`);
@@ -357,13 +377,13 @@ export function Mark() {
     const q = search.toLowerCase().trim();
     const base = q
       ? students.filter(s =>
-          (s.name || "").toLowerCase().includes(q) ||
-          (s.rollNo || "").toLowerCase().includes(q) ||
-          (s.registerNo || s.regNo || "").toLowerCase().includes(q)
+          String(s.name ?? "").toLowerCase().includes(q) ||
+          String(s.rollNo ?? "").toLowerCase().includes(q) ||
+          String(s.registerNo ?? s.regNo ?? "").toLowerCase().includes(q)
         )
       : students;
-    return sortStudents(base, sortKey, attendance, allAttendance);
-  }, [students, sortKey, attendance, allAttendance, search]);
+    return sortStudents(base, sortKey, attendance, allAttendance, markOrder);
+  }, [students, sortKey, attendance, allAttendance, search, markOrder]);
 
   const stats = useMemo(() => ({
     total:   students.length,
@@ -565,8 +585,6 @@ export function Mark() {
             <SendReportMenu
               onWhatsApp={() => handleWhatsApp(false)}
               onEmail={(provider) => handleEmailReport(provider)}
-              onExportCSV={handleExportCSV}
-              onExportPDF={handleExportPDF}
             />
           </motion.div>
         )}
@@ -625,13 +643,9 @@ export function Mark() {
 function SendReportMenu({
   onWhatsApp,
   onEmail,
-  onExportCSV,
-  onExportPDF,
 }: {
   onWhatsApp: () => void;
   onEmail: (provider: "mailto" | "gmail") => void;
-  onExportCSV?: () => void;
-  onExportPDF?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -664,40 +678,6 @@ function SendReportMenu({
             >
               <AnimatedIcon icon={Mail} size={16} anim="signal" /> Mail App
             </motion.button>
-            <motion.button
-              whileTap={{ scale: 0.95 }}
-              onClick={() => {
-                onEmail("gmail");
-                setOpen(false);
-              }}
-              className="flex items-center gap-2 bg-gradient-to-r from-red-500 to-pink-600 hover:from-red-600 hover:to-pink-700 text-white px-4 py-2.5 rounded-2xl shadow-xl shadow-red-500/30 font-medium text-sm transition-all border border-red-400/30"
-            >
-              <AnimatedIcon icon={Mail} size={16} anim="pulse" /> Gmail Web
-            </motion.button>
-            {onExportCSV && (
-              <motion.button
-                whileTap={{ scale: 0.95 }}
-                onClick={() => {
-                  onExportCSV();
-                  setOpen(false);
-                }}
-                className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-2xl shadow-xl shadow-emerald-600/30 font-medium text-sm transition-all border border-emerald-400/30"
-              >
-                <FileSpreadsheet size={16} /> Export CSV
-              </motion.button>
-            )}
-            {onExportPDF && (
-              <motion.button
-                whileTap={{ scale: 0.95 }}
-                onClick={() => {
-                  onExportPDF();
-                  setOpen(false);
-                }}
-                className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-2xl shadow-xl shadow-blue-600/30 font-medium text-sm transition-all border border-blue-400/30"
-              >
-                <FileText size={16} /> Export PDF
-              </motion.button>
-            )}
           </motion.div>
         )}
       </AnimatePresence>
