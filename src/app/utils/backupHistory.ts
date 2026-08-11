@@ -51,7 +51,7 @@ export const backupHistory = {
 
   add(record: Omit<BackupRecord, "id">): BackupRecord {
     const list = loadHistory();
-    const entry: BackupRecord = { ...record, id: Date.now().toString() };
+    const entry: BackupRecord = { ...record, id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}` };
     // Keep only MAX_DATA with embedded data
     let dataCount = 0;
     const trimmed = [entry, ...list]
