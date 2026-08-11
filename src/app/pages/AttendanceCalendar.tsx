@@ -44,7 +44,7 @@ import { facultyStorage } from "../utils/facultyStorage";
 import { sounds } from "../utils/sounds";
 import { haptics } from "../utils/haptics";
 import { exportDailyAttendanceCSV, exportDailyAttendancePDF, getReportMetadata } from "../utils/dailyReportExporter";
-import { holidayManager } from "../utils/holidays";
+import { useHolidays, holidayService } from "../utils/holidays";
 
 type StatusTab = "all" | "present" | "absent" | "onduty" | "leave";
 
@@ -61,6 +61,10 @@ export function AttendanceCalendar() {
   const [statusFilter, setStatusFilter] = useState<StatusTab>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [showDetailPanel, setShowDetailPanel] = useState<boolean>(true);
+
+  // Dynamic Holidays for active view year
+  const currentYear = currentMonth.getFullYear();
+  const { holidays, loading: holidaysLoading } = useHolidays(currentYear);
 
   // Load data
   useEffect(() => {
@@ -343,16 +347,37 @@ export function AttendanceCalendar() {
           transition={{ delay: 0.1 }}
           className="lg:col-span-7 space-y-4"
         >
-          {/* Month Header Navigation */}
+          {/* Month Header Navigation & Year Selector */}
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
-            className="glass-strong rounded-2xl p-4 flex items-center justify-between border border-white/10"
+            className="glass-strong rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3 border border-white/10"
           >
-            <h2 className="text-lg font-bold text-white flex items-center gap-2">
-              {format(currentMonth, "MMMM yyyy")}
-            </h2>
+            <div className="flex items-center gap-2">
+              <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                {format(currentMonth, "MMMM")}
+              </h2>
+              {/* Year Dropdown in Month Header */}
+              <select
+                value={currentMonth.getFullYear()}
+                onChange={(e) => {
+                  const y = parseInt(e.target.value, 10);
+                  const newDate = new Date(currentMonth);
+                  newDate.setFullYear(y);
+                  setCurrentMonth(newDate);
+                  sounds.playClick();
+                }}
+                className="bg-purple-900/60 border border-purple-500/40 text-purple-200 text-sm font-bold px-2.5 py-1 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-400 cursor-pointer"
+              >
+                {[2025, 2026, 2027, 2028, 2029, 2030].map((y) => (
+                  <option key={y} value={y} className="bg-gray-900 text-white">
+                    {y}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <div className="flex items-center gap-1">
               <motion.button
                 whileTap={{ scale: 0.85 }}
@@ -393,7 +418,7 @@ export function AttendanceCalendar() {
               const isTodayCell = isToday(day);
               const isSelectedCell = selectedDate && isSameDay(day, selectedDate);
               const isWeekendCell = isWeekend(day);
-              const holidayObj = holidayManager.isHoliday(day);
+              const holidayObj = holidayService.isHolidayDate(day, holidays);
               const record = attendanceData[formattedKey];
               const hasAttendance =
                 record && Array.isArray(record.records) && record.records.length > 0;
@@ -699,38 +724,65 @@ export function AttendanceCalendar() {
                       )}
                     </div>
                   </div>
-                ) : (
-                  /* CONDITION 2: NO ATTENDANCE RECORDED (EMPTY STATE) */
-                  <div className="py-10 text-center space-y-4">
-                    <div className="w-14 h-14 mx-auto rounded-2xl bg-purple-500/10 border border-purple-400/20 flex items-center justify-center text-purple-300">
-                      <AnimatedIcon icon={CalendarOff} size={28} anim="pulse" />
-                    </div>
-                    <div>
-                      <h4 className="text-base font-bold text-white">
-                        Attendance Not Marked
-                      </h4>
-                      <p className="text-xs text-white/60 max-w-xs mx-auto mt-1">
-                        No attendance records were taken for{" "}
-                        <span className="text-purple-300 font-medium">
-                          {format(selectedDate, "MMM d, yyyy")}
-                        </span>
-                        .
-                      </p>
-                    </div>
+                ) : (() => {
+                  const selectedHoliday = selectedDate ? holidayService.isHolidayDate(selectedDate, holidays) : null;
+                  if (selectedHoliday) {
+                    return (
+                      <div className="py-8 text-center space-y-3 bg-gradient-to-b from-pink-500/15 via-purple-500/10 to-transparent p-4 rounded-2xl border border-pink-500/30">
+                        <div className="w-14 h-14 mx-auto rounded-2xl bg-pink-500/20 border border-pink-400/30 flex items-center justify-center text-3xl text-pink-300">
+                          🏖️
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-pink-300 bg-pink-500/25 px-2.5 py-0.5 rounded-full border border-pink-500/30">
+                            {selectedHoliday.state === "TN" ? "Tamil Nadu State Holiday" : selectedHoliday.type === "WEEKLY_OFF" ? "Weekly Sunday Off" : "National Public Holiday"}
+                          </span>
+                          <h4 className="text-lg font-bold text-white mt-2">
+                            {selectedHoliday.name}
+                          </h4>
+                          <p className="text-xs text-white/70 max-w-xs mx-auto mt-1">
+                            {selectedHoliday.note || "No classes scheduled for this official holiday."}
+                          </p>
+                        </div>
+                        <div className="pt-2 text-[11px] text-amber-300 font-medium">
+                          Note: Excluded from working days & attendance calculations.
+                        </div>
+                      </div>
+                    );
+                  }
 
-                    {/* Direct link to mark attendance if past or today */}
-                    {selectedDate <= new Date() && (
-                      <motion.button
-                        whileTap={{ scale: 0.95 }}
-                        onClick={() => navigate("/app/mark")}
-                        className="px-4 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-semibold shadow-lg shadow-purple-500/20 transition-all inline-flex items-center gap-1.5 mt-2"
-                      >
-                        <CircleCheck size={14} />
-                        Mark Attendance Now
-                      </motion.button>
-                    )}
-                  </div>
-                )}
+                  return (
+                    /* CONDITION 2: NO ATTENDANCE RECORDED (EMPTY STATE) */
+                    <div className="py-10 text-center space-y-4">
+                      <div className="w-14 h-14 mx-auto rounded-2xl bg-purple-500/10 border border-purple-400/20 flex items-center justify-center text-purple-300">
+                        <AnimatedIcon icon={CalendarOff} size={28} anim="pulse" />
+                      </div>
+                      <div>
+                        <h4 className="text-base font-bold text-white">
+                          Attendance Not Marked
+                        </h4>
+                        <p className="text-xs text-white/60 max-w-xs mx-auto mt-1">
+                          No attendance records were taken for{" "}
+                          <span className="text-purple-300 font-medium">
+                            {format(selectedDate, "MMM d, yyyy")}
+                          </span>
+                          .
+                        </p>
+                      </div>
+
+                      {/* Direct link to mark attendance if past or today */}
+                      {selectedDate <= new Date() && (
+                        <motion.button
+                          whileTap={{ scale: 0.95 }}
+                          onClick={() => navigate("/app/mark")}
+                          className="px-4 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-semibold shadow-lg shadow-purple-500/20 transition-all inline-flex items-center gap-1.5 mt-2"
+                        >
+                          <CircleCheck size={14} />
+                          Mark Attendance Now
+                        </motion.button>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             </motion.div>
           )}
