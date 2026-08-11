@@ -1,4 +1,4 @@
-import { NormalizedHoliday, HolidayType } from "../utils/holidays";
+import type { NormalizedHoliday, HolidayType } from "../utils/holidays";
 
 export const RAW_HOLIDAYS_CSV = `year,date,holiday_name,category,status,weekday,source_note
 2026,2026-01-01,New Year's Day,Public,Official/Published,Thursday,2026 published Tamil Nadu holiday calendar
