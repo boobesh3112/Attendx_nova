@@ -43,11 +43,85 @@ async function startServer() {
       const normalizedHolidays: any[] = [];
       const seenKeys = new Set<string>();
 
-      // 1. Fetch from Nager.Date API (Primary Public Holiday API)
+      const tnKeywords = [
+        "pongal", "thiruvalluvar", "uzhavar", "tamil", "puthandu", "ayudha",
+        "deepavali", "diwali", "vinayakar", "karthigai", "boghi", "mattu"
+      ];
+
+      // 1. Primary High-Reliability Source: Google Official Indian Holiday iCal Feed
+      try {
+        const gUrl = "https://calendar.google.com/calendar/ical/en.indian%23holiday%40group.v.calendar.google.com/public/basic.ics";
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 8000);
+
+        const response = await fetch(gUrl, {
+          signal: controller.signal,
+          headers: {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AttendX/1.0",
+          },
+        });
+        clearTimeout(timeoutId);
+
+        if (response.ok) {
+          const text = await response.text();
+          if (text && text.length > 0) {
+            // Unfold iCal line continuations
+            const unfolded = text.replace(/\r?\n[ \t]/g, "");
+            const blocks = unfolded.split("BEGIN:VEVENT");
+
+            for (let i = 1; i < blocks.length; i++) {
+              const block = blocks[i].split("END:VEVENT")[0];
+              const summaryMatch = block.match(/SUMMARY:(.*)/);
+              const dtstartMatch = block.match(/DTSTART(?:;VALUE=DATE)?:(\d{8})/);
+              const descMatch = block.match(/DESCRIPTION:(.*)/);
+
+              if (summaryMatch && dtstartMatch) {
+                const summary = summaryMatch[1].trim().replace(/\\,/g, ",").replace(/\\;/g, ";");
+                const rawDate = dtstartMatch[1];
+                const y = parseInt(rawDate.substring(0, 4), 10);
+
+                if (y === year) {
+                  const m = rawDate.substring(4, 6);
+                  const d = rawDate.substring(6, 8);
+                  const dateStr = `${y}-${m}-${d}`;
+                  const desc = descMatch ? descMatch[1].trim().replace(/\\n/g, " ").replace(/\\,/g, ",") : "";
+
+                  const key = `${dateStr}_${summary.toLowerCase().replace(/\W+/g, "")}`;
+                  if (!seenKeys.has(key)) {
+                    seenKeys.add(key);
+
+                    const descLower = desc.toLowerCase();
+                    const sumLower = summary.toLowerCase();
+                    const isPublic = descLower.includes("public holiday") || sumLower.includes("republic") || sumLower.includes("independence") || sumLower.includes("gandhi");
+                    const isTn = tnKeywords.some((k) => sumLower.includes(k) || descLower.includes(k));
+
+                    normalizedHolidays.push({
+                      id: `gcal_${dateStr}_${summary.replace(/\W+/g, "_")}`,
+                      date: dateStr,
+                      name: summary,
+                      localName: summary,
+                      type: isTn ? "STATE_HOLIDAY" : isPublic ? "PUBLIC_HOLIDAY" : "FESTIVAL",
+                      country,
+                      state: isTn ? "TN" : "ALL",
+                      isHoliday: true,
+                      color: isTn ? "#f59e0b" : isPublic ? "#3b82f6" : "#ec4899",
+                      note: isTn ? "Tamil Nadu Regional Holiday / Festival" : isPublic ? "National Public Holiday" : "Observance / Festival",
+                    });
+                  }
+                }
+              }
+            }
+          }
+        }
+      } catch (err) {
+        console.warn("[Holidays API] Google iCal feed query warning:", err);
+      }
+
+      // 2. Secondary Source: Nager.Date API
       try {
         const nagerUrl = `https://date.nager.at/api/v3/PublicHolidays/${year}/${country}`;
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 6000);
+        const timeoutId = setTimeout(() => controller.abort(), 5000);
 
         const response = await fetch(nagerUrl, {
           signal: controller.signal,
@@ -62,11 +136,7 @@ async function startServer() {
           const text = await response.text();
           if (text && text.trim().length > 0) {
             let rawList: any[] = [];
-            try {
-              rawList = JSON.parse(text);
-            } catch {
-              rawList = [];
-            }
+            try { rawList = JSON.parse(text); } catch { rawList = []; }
 
             if (Array.isArray(rawList)) {
               for (const item of rawList) {
@@ -98,65 +168,50 @@ async function startServer() {
           }
         }
       } catch (err) {
-        console.warn("[Holidays API] Primary Nager.Date API query warning:", err);
+        console.warn("[Holidays API] Nager.Date API query warning:", err);
       }
 
-      // 2. Fetch from OpenHolidays API as secondary source for additional coverage
-      try {
-        const openUrl = `https://openholidaysapi.org/PublicHolidays?countryIsoCode=${country}&validFrom=${year}-01-01&validTo=${year}-12-31&languageIsoCode=EN`;
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 6000);
+      // 3. Fallback Tamil Nadu Specific Annual Regional Holidays generator for complete TN support
+      // Ensures key regional holidays (Pongal, Thiruvalluvar Day, Uzhavar Thirunal, Tamil New Year, Ayudha Pooja) are always represented if not present
+      if (state === "TN") {
+        const tnBaseList = [
+          { m: "01", d: "14", name: "Pongal", note: "Tamil Nadu Harvest Festival" },
+          { m: "01", d: "15", name: "Thiruvalluvar Day", note: "Tamil Nadu State Holiday" },
+          { m: "01", d: "16", name: "Uzhavar Thirunal (Mattu Pongal)", note: "Tamil Nadu Farmers Festival" },
+          { m: "01", d: "26", name: "Republic Day", note: "National Public Holiday", isPublic: true },
+          { m: "04", d: "14", name: "Tamil New Year (Puthandu)", note: "Tamil Nadu State Holiday" },
+          { m: "05", d: "01", name: "May Day / Labor Day", note: "Public Holiday", isPublic: true },
+          { m: "08", d: "15", name: "Independence Day", note: "National Public Holiday", isPublic: true },
+          { m: "10", d: "02", name: "Gandhi Jayanti", note: "National Public Holiday", isPublic: true },
+          { m: "12", d: "25", name: "Christmas Day", note: "Public Holiday", isPublic: true },
+        ];
 
-        const response = await fetch(openUrl, {
-          signal: controller.signal,
-          headers: {
-            "Accept": "application/json",
-            "User-Agent": "AttendX-App/1.0",
-          },
-        });
-        clearTimeout(timeoutId);
-
-        if (response.ok && response.status !== 204) {
-          const text = await response.text();
-          if (text && text.trim().length > 0) {
-            let rawList: any[] = [];
-            try {
-              rawList = JSON.parse(text);
-            } catch {
-              rawList = [];
-            }
-
-            if (Array.isArray(rawList)) {
-              for (const item of rawList) {
-                const dateStr = item.startDate;
-                const normName = item.name?.[0]?.text || item.comment?.[0]?.text;
-                if (!dateStr || !normName) continue;
-
-                const key = `${dateStr}_${normName.toLowerCase().replace(/\W+/g, "")}`;
-                if (seenKeys.has(key)) continue;
-                seenKeys.add(key);
-
-                normalizedHolidays.push({
-                  id: `open_${dateStr}_${normName.replace(/\W+/g, "_")}`,
-                  date: dateStr,
-                  name: normName,
-                  localName: normName,
-                  type: "PUBLIC_HOLIDAY",
-                  country,
-                  state: "ALL",
-                  isHoliday: true,
-                  color: "#8b5cf6",
-                  note: "Official Public Holiday",
-                });
-              }
+        for (const item of tnBaseList) {
+          const dateStr = `${year}-${item.m}-${item.d}`;
+          const key = `${dateStr}_${item.name.toLowerCase().replace(/\W+/g, "")}`;
+          if (!seenKeys.has(key)) {
+            // Check if any holiday on that exact date already matches
+            const existsOnDate = normalizedHolidays.some((h) => h.date === dateStr && h.name.toLowerCase().includes(item.name.split(" ")[0].toLowerCase()));
+            if (!existsOnDate) {
+              seenKeys.add(key);
+              normalizedHolidays.push({
+                id: `tn_regional_${dateStr}_${item.name.replace(/\W+/g, "_")}`,
+                date: dateStr,
+                name: item.name,
+                localName: item.name,
+                type: item.isPublic ? "PUBLIC_HOLIDAY" : "STATE_HOLIDAY",
+                country: "IN",
+                state: item.isPublic ? "ALL" : "TN",
+                isHoliday: true,
+                color: item.isPublic ? "#3b82f6" : "#f59e0b",
+                note: item.note,
+              });
             }
           }
         }
-      } catch (err) {
-        console.warn("[Holidays API] Secondary OpenHolidays query warning:", err);
       }
 
-      // Sort holidays by date
+      // Sort holidays by date ascending
       normalizedHolidays.sort((a, b) => a.date.localeCompare(b.date));
 
       return res.json({
