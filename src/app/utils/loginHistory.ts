@@ -63,7 +63,7 @@ export const loginHistory = {
     // mark all previous sessions as inactive
     const updated = list.map(e => ({ ...e, isActive: false }));
     const entry: LoginEvent = {
-      id: Date.now().toString(),
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       method,
       device: detectDevice(),
       browser: detectBrowser(),
