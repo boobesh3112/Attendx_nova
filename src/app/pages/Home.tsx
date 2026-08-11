@@ -456,9 +456,9 @@ export function Home() {
         </div>
 
         <div className="space-y-2">
-          {(timetableEngine.getTodaySchedule() ?? []).slice(0, 5).map((period: any) => (
+          {(timetableEngine.getTodaySchedule() ?? []).slice(0, 5).map((period: any, index: number) => (
             <div
-              key={period.id}
+              key={period.id ? `${period.id}-${index}` : `period-${index}`}
               className="glass p-3 rounded-xl flex items-center gap-3"
               style={{ borderLeft: `3px solid ${period.color || "#8b5cf6"}` }}
             >
@@ -790,7 +790,7 @@ export function Home() {
               });
               const pct = t > 0 ? Math.round((p / t) * 100) : 0;
               return (
-                <motion.div key={student.id} initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }}
+                <motion.div key={student.id ? `${student.id}-${index}` : `low-student-${index}`} initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: 0.06 * index }}
                   className="flex items-center gap-3 p-2.5 bg-white/5 rounded-xl">
                   <div className="w-8 h-8 bg-gradient-to-br from-yellow-500 to-orange-500 rounded-full flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
@@ -823,7 +823,7 @@ export function Home() {
           <div className="space-y-3">
             {recentActivity.map((activity, index) => (
               <motion.div
-                key={activity.id}
+                key={activity.id ? `${activity.id}-${index}` : `act-${index}`}
                 initial={{ opacity: 0, x: -20 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ delay: 0.05 * index }}
@@ -1081,7 +1081,7 @@ function NotificationCenterModal({ onClose, students }: { onClose: () => void; s
             {notifications.length > 0 ? (
               notifications.map((notif, i) => (
                 <NotificationCard
-                  key={notif.id}
+                  key={notif.id ? `${notif.id}-${i}` : `notif-${i}`}
                   notification={notif}
                   index={i}
                   onDismiss={() => handleDismiss(notif.id)}
