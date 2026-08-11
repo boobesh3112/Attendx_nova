@@ -1,3 +1,5 @@
+import { dataStore } from "../lib/dataStore";
+
 // Safe localStorage access (guards against SSR / build-time access)
 const isBrowser = typeof window !== "undefined";
 
@@ -33,26 +35,33 @@ export const storage = {
 
   saveStudents: (students: any[]): void => {
     ls.set("students", JSON.stringify(students));
+    dataStore.saveStudents(students).catch((err) => console.warn("[storage] Firestore sync error:", err));
   },
 
   addStudent: (student: any): any[] => {
     const students = storage.getStudents();
-    students.push({ ...student, id: Date.now().toString() });
-    storage.saveStudents(students);
+    const newStudent = { ...student, id: student.id || Date.now().toString() };
+    students.push(newStudent);
+    ls.set("students", JSON.stringify(students));
+    dataStore.addStudent(newStudent).catch((err) => console.warn("[storage] Firestore add error:", err));
     return students;
   },
 
   updateStudent: (id: string, updates: any): any[] => {
     const students = storage.getStudents();
     const idx = students.findIndex((s: any) => s.id === id);
-    if (idx !== -1) students[idx] = { ...students[idx], ...updates };
-    storage.saveStudents(students);
+    if (idx !== -1) {
+      students[idx] = { ...students[idx], ...updates };
+      ls.set("students", JSON.stringify(students));
+      dataStore.updateStudent(id, updates).catch((err) => console.warn("[storage] Firestore update error:", err));
+    }
     return students;
   },
 
   deleteStudent: (id: string): any[] => {
     const filtered = storage.getStudents().filter((s: any) => s.id !== id);
-    storage.saveStudents(filtered);
+    ls.set("students", JSON.stringify(filtered));
+    dataStore.deleteStudent(id).catch((err) => console.warn("[storage] Firestore delete error:", err));
     return filtered;
   },
 
@@ -65,8 +74,10 @@ export const storage = {
 
   saveAttendance: (date: string, data: any): void => {
     const records = storage.getAttendance();
-    records[date] = { ...data, locked: true, savedAt: new Date().toISOString() };
+    const payload = { ...data, locked: true, savedAt: new Date().toISOString() };
+    records[date] = payload;
     ls.set("attendanceRecords", JSON.stringify(records));
+    dataStore.saveAttendance(date, payload).catch((err) => console.warn("[storage] Firestore attendance sync error:", err));
   },
 
   unlockAttendance: (date: string): void => {
@@ -74,6 +85,7 @@ export const storage = {
     if (records[date]) {
       records[date].locked = false;
       ls.set("attendanceRecords", JSON.stringify(records));
+      dataStore.saveAttendance(date, records[date]).catch((err) => console.warn("[storage] Firestore unlock error:", err));
     }
   },
 
@@ -104,6 +116,14 @@ export const storage = {
   },
 
   // ── Settings ──────────────────────────────────────────────────────────────
+  getUser: (): any => {
+    return parse<any>(ls.get("user"), null);
+  },
+
+  setUser: (user: any): void => {
+    ls.set("user", JSON.stringify(user));
+  },
+
   getSetting: <T>(key: string, defaultValue: T): T => {
     const raw = ls.get(key);
     if (raw === null) return defaultValue;
