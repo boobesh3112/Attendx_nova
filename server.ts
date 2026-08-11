@@ -29,6 +29,195 @@ async function startServer() {
     res.json({ status: "ok", timestamp: new Date().toISOString() });
   });
 
+  // Dynamic Public & State Holiday API Proxy Endpoint
+  app.get("/api/holidays", async (req, res) => {
+    try {
+      const year = parseInt((req.query.year as string) || String(new Date().getFullYear()), 10);
+      const country = ((req.query.country as string) || "IN").toUpperCase();
+      const state = ((req.query.state as string) || "TN").toUpperCase();
+
+      if (isNaN(year) || year < 2000 || year > 2100) {
+        return res.status(400).json({ error: "Invalid year parameter." });
+      }
+
+      const normalizedHolidays: any[] = [];
+      const seenKeys = new Set<string>();
+
+      // 1. Fetch from Nager.Date API (Primary Public Holiday API)
+      try {
+        const nagerUrl = `https://date.nager.at/api/v3/PublicHolidays/${year}/${country}`;
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 6000);
+
+        const response = await fetch(nagerUrl, { signal: controller.signal });
+        clearTimeout(timeoutId);
+
+        if (response.ok) {
+          const rawList = await response.json();
+          if (Array.isArray(rawList)) {
+            for (const item of rawList) {
+              if (!item.date || !item.name) continue;
+              const dateStr = item.date;
+              const normName = item.name.trim();
+              const key = `${dateStr}_${normName.toLowerCase().replace(/\W+/g, "")}`;
+
+              if (seenKeys.has(key)) continue;
+              seenKeys.add(key);
+
+              const isTnState = Array.isArray(item.counties) && item.counties.some((c: string) => c.includes("TN"));
+              const isGlobal = item.global || !item.counties || item.counties.length === 0;
+
+              normalizedHolidays.push({
+                id: `nager_${dateStr}_${normName.replace(/\W+/g, "_")}`,
+                date: dateStr,
+                name: normName,
+                localName: item.localName || normName,
+                type: isTnState ? "STATE_HOLIDAY" : "PUBLIC_HOLIDAY",
+                country,
+                state: isTnState ? "TN" : isGlobal ? "ALL" : (item.counties[0] || "ALL"),
+                isHoliday: true,
+                color: isTnState ? "#f59e0b" : "#3b82f6",
+                note: isTnState ? "Tamil Nadu Regional Holiday" : "National Public Holiday",
+              });
+            }
+          }
+        }
+      } catch (err) {
+        console.warn("[Holidays API] Primary Nager.Date API query warning:", err);
+      }
+
+      // 2. Fetch from OpenHolidays API as secondary source for additional coverage
+      try {
+        const openUrl = `https://openholidaysapi.org/PublicHolidays?countryIsoCode=${country}&validFrom=${year}-01-01&validTo=${year}-12-31&languageIsoCode=EN`;
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 6000);
+
+        const response = await fetch(openUrl, { signal: controller.signal });
+        clearTimeout(timeoutId);
+
+        if (response.ok) {
+          const rawList = await response.json();
+          if (Array.isArray(rawList)) {
+            for (const item of rawList) {
+              const dateStr = item.startDate;
+              const normName = item.name?.[0]?.text || item.comment?.[0]?.text;
+              if (!dateStr || !normName) continue;
+
+              const key = `${dateStr}_${normName.toLowerCase().replace(/\W+/g, "")}`;
+              if (seenKeys.has(key)) continue;
+              seenKeys.add(key);
+
+              normalizedHolidays.push({
+                id: `open_${dateStr}_${normName.replace(/\W+/g, "_")}`,
+                date: dateStr,
+                name: normName,
+                localName: normName,
+                type: "PUBLIC_HOLIDAY",
+                country,
+                state: "ALL",
+                isHoliday: true,
+                color: "#8b5cf6",
+                note: "Official Public Holiday",
+              });
+            }
+          }
+        }
+      } catch (err) {
+        console.warn("[Holidays API] Secondary OpenHolidays query warning:", err);
+      }
+
+      // Sort holidays by date
+      normalizedHolidays.sort((a, b) => a.date.localeCompare(b.date));
+
+      return res.json({
+        success: true,
+        year,
+        country,
+        state,
+        fetchedAt: new Date().toISOString(),
+        total: normalizedHolidays.length,
+        holidays: normalizedHolidays,
+      });
+    } catch (err: any) {
+      console.error("[Holidays API Error]:", err);
+      return res.status(500).json({
+        success: false,
+        error: "Failed to fetch dynamic holiday calendar.",
+        details: err?.message || String(err),
+      });
+    }
+  });
+
+  // Email sending endpoint for Attendance Reports
+  app.post("/api/attendance/send-email", async (req, res) => {
+    try {
+      const { recipientEmail, subject, htmlContent, textContent } = req.body;
+
+      if (!recipientEmail || typeof recipientEmail !== "string") {
+        return res.status(400).json({ error: "A valid recipientEmail is required." });
+      }
+
+      if (!subject || !htmlContent) {
+        return res.status(400).json({ error: "subject and htmlContent are required." });
+      }
+
+      const smtpHost = process.env.SMTP_HOST;
+      const smtpUser = process.env.SMTP_USER;
+      const smtpPass = process.env.SMTP_PASS;
+      const smtpPort = parseInt(process.env.SMTP_PORT || "587", 10);
+      const smtpFrom = process.env.SMTP_FROM || smtpUser || "AttendX Nova <noreply@attendx.app>";
+
+      if (smtpHost && smtpUser && smtpPass) {
+        // Send email via nodemailer SMTP
+        const nodemailer = await import("nodemailer");
+        const transporter = nodemailer.createTransport({
+          host: smtpHost,
+          port: smtpPort,
+          secure: smtpPort === 465,
+          auth: {
+            user: smtpUser,
+            pass: smtpPass,
+          },
+        });
+
+        await transporter.sendMail({
+          from: smtpFrom,
+          to: recipientEmail,
+          subject,
+          text: textContent || "Please view this email in an HTML-compatible client.",
+          html: htmlContent,
+        });
+
+        return res.json({
+          success: true,
+          mode: "smtp",
+          message: `Email report dispatched to ${recipientEmail}`,
+        });
+      } else {
+        // Simulated / Development mode if SMTP credentials are not yet configured in .env
+        console.log(`\n========================================`);
+        console.log(`[AttendX Email Service - Simulated Mode]`);
+        console.log(`To: ${recipientEmail}`);
+        console.log(`Subject: ${subject}`);
+        console.log(`HTML Length: ${htmlContent.length} chars`);
+        console.log(`(Set SMTP_HOST, SMTP_USER, SMTP_PASS in .env to dispatch live SMTP emails)`);
+        console.log(`========================================\n`);
+
+        return res.json({
+          success: true,
+          mode: "simulated",
+          message: `Daily report generated and processed for ${recipientEmail}. (Note: Configure SMTP_HOST & SMTP_USER in .env to send via live SMTP)`,
+        });
+      }
+    } catch (err: any) {
+      console.error("Email API Error:", err?.message || err);
+      return res.status(500).json({
+        error: "Failed to send email report.",
+        details: err?.message || String(err),
+      });
+    }
+  });
+
   // Gemini Chat endpoint for NLP queries
   app.post("/api/gemini/chat", async (req, res) => {
     try {
