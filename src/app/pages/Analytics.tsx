@@ -12,6 +12,7 @@
   import { getTopStudents } from "../utils/badge";
   import { BadgeLeaderboardSection } from "../components/AttendanceBadge";
   import { RadarChart } from "../components/RadarChart";
+  import { YearSelector } from "../components/YearSelector";
   import { toast } from "sonner";
   import jsPDF from "jspdf";
   import autoTable from "jspdf-autotable";
@@ -69,6 +70,7 @@
   export function Analytics() {
     const navigate = useNavigate();
     const [filter, setFilter] = useState<FilterType>("week");
+    const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
     const [students, setStudents] = useState<any[]>([]);
     const [attendanceData, setAttendanceData] = useState<any>({});
     const [showManualCopy, setShowManualCopy] = useState<string | null>(null);
@@ -560,12 +562,21 @@
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
         >
-          <div className="flex items-center justify-between mb-2">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-2">
             <div>
               <h1 className="text-2xl font-bold text-white">Analytics</h1>
-              <p className="text-white/70">Attendance insights and reports</p>
+              <p className="text-white/70">Attendance insights & academic year trends</p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <YearSelector
+                selectedYear={selectedYear}
+                onYearChange={(y) => {
+                  setSelectedYear(y);
+                  sounds.playClick();
+                  toast.info(`Updated analytics scope to Academic Year ${y}`);
+                }}
+                variant="compact"
+              />
               <motion.button
                 whileTap={{ scale: 0.95 }}
                 onClick={() => {
