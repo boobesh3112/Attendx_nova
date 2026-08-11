@@ -23,10 +23,19 @@ class NotificationManager {
   private loadNotifications() {
     const saved = storage.getSetting("notifications", []);
     const list = Array.isArray(saved) ? saved : [];
-    this.notifications = list.map((n: any) => ({
-      ...n,
-      timestamp: new Date(n.timestamp)
-    }));
+    const seen = new Set<string>();
+    this.notifications = list.map((n: any, idx: number) => {
+      let id = n.id || `${Date.now()}_${idx}`;
+      if (seen.has(id)) {
+        id = `${id}_${idx}_${Math.random().toString(36).slice(2, 6)}`;
+      }
+      seen.add(id);
+      return {
+        ...n,
+        id,
+        timestamp: new Date(n.timestamp)
+      };
+    });
   }
 
   private saveNotifications() {
@@ -47,7 +56,7 @@ class NotificationManager {
   add(notification: Omit<AppNotification, "id" | "timestamp" | "read">) {
     const newNotification: AppNotification = {
       ...notification,
-      id: Date.now().toString(),
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       timestamp: new Date(),
       read: false
     };
