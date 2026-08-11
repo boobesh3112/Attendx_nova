@@ -28,7 +28,16 @@ const MAX = 50;
 function load(): ActivityEvent[] {
   try {
     const parsed = JSON.parse(localStorage.getItem(KEY) || "[]");
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set<string>();
+    return parsed.map((item, idx) => {
+      let id = item.id || `${Date.now()}_${idx}`;
+      if (seen.has(id)) {
+        id = `${id}_${idx}_${Math.random().toString(36).slice(2, 6)}`;
+      }
+      seen.add(id);
+      return { ...item, id };
+    });
   } catch { return []; }
 }
 
@@ -41,7 +50,12 @@ function save(list: ActivityEvent[]): void {
 
 export const activityLog = {
   add(type: ActivityType, detail?: string): ActivityEvent {
-    const entry: ActivityEvent = { id: Date.now().toString(), type, detail, timestamp: new Date().toISOString() };
+    const entry: ActivityEvent = {
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      type,
+      detail,
+      timestamp: new Date().toISOString()
+    };
     const trimmed = [entry, ...load()].slice(0, MAX);
     save(trimmed);
     return entry;
