@@ -44,6 +44,8 @@ import { toast } from "sonner";
 import { format } from "date-fns";
 import { Link } from "react-router";
 import { HolidayBanner } from "../components/HolidayBanner";
+import { HolidayCalendarWidget } from "../components/HolidayCalendarWidget";
+import { HolidayErrorBoundary } from "../components/HolidayErrorBoundary";
 import { holidayManager } from "../utils/holidays";
 import { activityLog, useActivityLog, getActivityIcon, getActivityColor, getActivityLabel, getRelativeTime } from "../utils/activityLog";
 import { SecurityScoreWidget } from "../components/SecurityScoreWidget";
@@ -620,6 +622,11 @@ export function Home() {
 
       {/* Monthly Attendance Timeline */}
       <MonthlyAttendanceTimeline />
+
+      {/* Dedicated Holiday Calendar Section */}
+      <HolidayErrorBoundary>
+        <HolidayCalendarWidget />
+      </HolidayErrorBoundary>
 
       {/* Today's Attendance Distribution — Donut Chart */}
       {todayRecords.length > 0 && (
