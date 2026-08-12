@@ -1,3 +1,7 @@
-import app from "../server.ts";
+import type { VercelRequest, VercelResponse } from "@vercel/node";
+import app from "../server.js";
 
-export default app;
+export default function handler(req: VercelRequest, res: VercelResponse) {
+  return app(req, res);
+}
+
