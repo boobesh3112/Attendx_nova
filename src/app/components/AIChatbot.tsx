@@ -12,7 +12,10 @@ import {
 import { AnimatedIcon } from "./AnimatedIcon";
 import { useNavigate } from "react-router";
 import { storage } from "../utils/storage";
+import { facultyStorage } from "../utils/facultyStorage";
 import { timetableEngine } from "../utils/timetable";
+import { holidayManager, holidayService } from "../utils/holidays";
+import { getDefaultHolidaysForYear } from "../data/defaultHolidays";
 import { sounds } from "../utils/sounds";
 import { haptics } from "../utils/haptics";
 import { format } from "date-fns";
@@ -29,11 +32,11 @@ interface Message {
 
 const SUGGESTED_PROMPTS = [
   "Show absentees today",
-  "What's my next class?",
-  "Who has low attendance?",
-  "How many students are present?",
-  "Top performers this week",
-  "Give me attendance summary",
+  "Mark all present today",
+  "Upcoming holidays",
+  "Change college name",
+  "How many classes to reach 75%?",
+  "Rahul attendance percentage",
 ];
 
 // ─── Build rich app context ───────────────────────────────────────────────────
@@ -43,38 +46,66 @@ function buildAppContext(): string {
     const user      = JSON.parse(localStorage.getItem("user")      ?? "{}");
     const setupData = JSON.parse(localStorage.getItem("setupData") ?? "{}");
     const students  = storage.getStudents();
+    const facultyList = facultyStorage.getAll();
     const records   = JSON.parse(localStorage.getItem("attendanceRecords") ?? "{}");
     const today     = format(new Date(), "yyyy-MM-dd");
     const todayName = format(new Date(), "EEEE");
 
     const todayRecord   = records[today] ?? {};
-    const presentToday  = students.filter((s: any) => todayRecord[s.id] === "present").length;
-    const absentToday   = students.filter((s: any) => todayRecord[s.id] === "absent").length;
-    const absenteeNames = students
-      .filter((s: any) => todayRecord[s.id] === "absent")
-      .map((s: any) => s.name).slice(0, 15).join(", ");
-    const presentNames = students
-      .filter((s: any) => todayRecord[s.id] === "present")
-      .map((s: any) => s.name).slice(0, 15).join(", ");
 
-    const studentStats = students.map((s: any) => {
+    // Build exhaustive student roster with full contact details & attendance stats
+    const studentRoster = students.map((s: any) => {
       const allDays = Object.values(records) as Record<string, string>[];
       const total   = allDays.filter((d) => d[s.id] !== undefined).length;
       const present = allDays.filter((d) => d[s.id] === "present").length;
       const pct     = total > 0 ? Math.round((present / total) * 100) : 0;
-      return { name: s.name, rollNo: s.rollNo, pct, present, total };
+      const todayStatus = todayRecord[s.id] ? todayRecord[s.id] : "Not marked";
+
+      return {
+        id: s.id,
+        name: s.name,
+        rollNo: s.rollNo || "N/A",
+        regNo: s.regNo || "N/A",
+        phone: s.phone || "Not provided",
+        email: s.email || "Not provided",
+        parentPhone: s.parentPhone || s.parentContact || "N/A",
+        parentName: s.parentName || "N/A",
+        hostelStatus: s.hostelStatus || "Day Scholar",
+        todayStatus,
+        attendancePct: pct,
+        presentDays: present,
+        totalDays: total,
+      };
     });
 
-    const lowAttendance = studentStats
-      .filter((s) => s.pct < 75).sort((a, b) => a.pct - b.pct)
-      .map((s) => `${s.name} (${s.pct}%)`).join(", ");
+    const presentStudents = studentRoster.filter((s) => s.todayStatus === "present");
+    const absentStudents  = studentRoster.filter((s) => s.todayStatus === "absent");
+    const unmarkedCount   = studentRoster.filter((s) => s.todayStatus === "Not marked").length;
 
-    const topPerformers = [...studentStats]
-      .sort((a, b) => b.pct - a.pct).slice(0, 5)
-      .map((s) => `${s.name} (${s.pct}%)`).join(", ");
+    const lowAttendance = studentRoster.filter((s) => s.attendancePct < 75);
+    const topPerformers = [...studentRoster].sort((a, b) => b.attendancePct - a.attendancePct).slice(0, 5);
 
-    const overallPct = studentStats.length > 0
-      ? Math.round(studentStats.reduce((sum, s) => sum + s.pct, 0) / studentStats.length) : 0;
+    const overallPct = studentRoster.length > 0
+      ? Math.round(studentRoster.reduce((sum, s) => sum + s.attendancePct, 0) / studentRoster.length)
+      : 0;
+
+    const studentListFormatted = studentRoster.length > 0
+      ? studentRoster.map((s) =>
+          `• [Roll ${s.rollNo}] ${s.name} (Reg: ${s.regNo}) | Phone: ${s.phone} | Email: ${s.email} | Parent Contact: ${s.parentPhone} | Status: ${s.hostelStatus} | Today: ${s.todayStatus} | Overall: ${s.attendancePct}% (${s.presentDays}/${s.totalDays} days)`
+        ).join("\n")
+      : "No students enrolled yet.";
+
+    const absenteesFormatted = absentStudents.length > 0
+      ? absentStudents.map((s) =>
+          `• ${s.name} (Roll: ${s.rollNo}) | Phone: ${s.phone} | Email: ${s.email} | Parent Contact: ${s.parentPhone}`
+        ).join("\n")
+      : "None today.";
+
+    const facultyFormatted = facultyList.length > 0
+      ? facultyList.map((f) =>
+          `• ${f.title} ${f.name} (${f.designation}, ${f.department}) | Phone: ${f.phone || "N/A"} | Email: ${f.email || "N/A"} | Subjects: ${f.subjects.join(", ") || "None"}${f.isClassAdvisor ? " [Class Advisor]" : ""}`
+        ).join("\n")
+      : "No faculty members listed.";
 
     const recentDates   = Object.keys(records).sort().slice(-7);
     const recentSummary = recentDates.map((date) => {
@@ -95,56 +126,453 @@ function buildAppContext(): string {
       }
     } catch {}
 
+    const currentYear = new Date().getFullYear();
+    const todayDateStr = format(new Date(), "yyyy-MM-dd");
+    const cachedHolidays = holidayManager.getAll();
+    const defaultHolidays = getDefaultHolidaysForYear(currentYear);
+    const hList = cachedHolidays.length > 0 ? cachedHolidays : defaultHolidays;
+    const upcomingHolidays = hList
+      .filter((h) => h.date && h.date >= todayDateStr && h.type !== "WEEKLY_OFF")
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(0, 6)
+      .map((h) => `${h.date} (${format(new Date(h.date), "EEE")}): ${h.name} [${h.state === "TN" ? "TN State" : "Public"}]`)
+      .join(", ");
+
     return `
-=== AttendX Live Data ===
+=== AttendX Live System Data ===
 Date: ${format(new Date(), "EEEE, MMMM d, yyyy")}
 Time: ${format(new Date(), "hh:mm a")}
 
-=== Class Info ===
-CR Name: ${user.name ?? "Unknown"}
+=== Class & Contact Info ===
+CR (Class Representative): ${user.name ?? "Unknown"} (${user.phone ?? "No phone"}, ${user.email ?? "No email"})
 College: ${setupData.collegeName ?? "Unknown"}
 Department: ${setupData.department ?? "Unknown"}
 Branch: ${setupData.branch ?? "Unknown"}
 Class: ${setupData.className ?? "Unknown"}
 Semester: ${setupData.semester ?? "Unknown"}
 Section: ${setupData.section ?? "Unknown"}
-Tutor: ${setupData.tutorName ?? "Unknown"}
+Tutor: ${setupData.tutorName ?? "Unknown"} (${setupData.tutorPhone ?? "No phone"}, ${setupData.tutorEmail ?? "No email"})
 
-=== Today's Attendance ===
-Total students: ${students.length}
-Present today: ${presentToday}
-Absent today: ${absentToday}
-Not marked: ${students.length - presentToday - absentToday}
-Rate: ${students.length > 0 ? Math.round((presentToday / students.length) * 100) : 0}%
-Present: ${presentNames || "None marked yet"}
-Absent: ${absenteeNames || "None"}
+=== Today's Attendance Overview ===
+Total Strength: ${studentRoster.length}
+Present Today: ${presentStudents.length}
+Absent Today: ${absentStudents.length}
+Not Marked Today: ${unmarkedCount}
+Today's Rate: ${studentRoster.length > 0 ? Math.round((presentStudents.length / studentRoster.length) * 100) : 0}%
 
-=== Overall Statistics ===
-Class average: ${overallPct}%
-Students below 75%: ${lowAttendance || "None"}
-Top performers: ${topPerformers || "No data"}
+=== Absentees Today with Phone Numbers ===
+${absenteesFormatted}
 
-=== Recent 7 Days ===
-${recentSummary || "No history yet"}
+=== Full Student Roster & Contact Directory (${studentRoster.length} Students) ===
+${studentListFormatted}
 
-=== Timetable ===
+=== Faculty Directory ===
+${facultyFormatted}
+
+=== Statistics & Performance ===
+Class Average Attendance: ${overallPct}%
+Students below 75%: ${lowAttendance.map((s) => `${s.name} (${s.attendancePct}%)`).join(", ") || "None"}
+Top Performers: ${topPerformers.map((s) => `${s.name} (${s.attendancePct}%)`).join(", ") || "None"}
+
+=== Upcoming Holidays ===
+${upcomingHolidays || "No upcoming holidays scheduled."}
+
+=== Recent History (Last 7 Days) ===
+${recentSummary || "No history logged yet"}
+
+=== Timetable Schedule ===
 ${timetableInfo}
 
-=== Navigation ===
-Dashboard: /app | Mark Attendance: /app/mark | Students: /app/students
-Timetable: /app/timetable | Profile: /app/profile | Analytics: /app/analytics | Faculty: /app/faculty
+=== Navigation Routes ===
+Dashboard: /app | Mark Attendance: /app/mark | Students: /app/students | Timetable: /app/timetable | Profile: /app/profile | Analytics: /app/analytics | Faculty: /app/faculty | Holidays: /app/holidays
     `.trim();
   } catch {
     return "App context temporarily unavailable.";
   }
 }
 
+// ─── Modular Chatbot Handlers ──────────────────────────────────────────────────
+
+function handleMarkAttendanceCommand(userMessage: string): { text: string; marked: boolean } {
+  const q = userMessage.toLowerCase().trim();
+  const isMarkIntent = q.match(/\b(mark|record|take|set|flag|put)\b.*(present|absent|attendance)/i);
+
+  if (!isMarkIntent) return { text: "", marked: false };
+
+  const students = storage.getStudents();
+  if (students.length === 0) {
+    return { text: "⚠️ No students enrolled in class yet to mark attendance.", marked: true };
+  }
+
+  const today = format(new Date(), "yyyy-MM-dd");
+  const todayRecord = storage.getAttendance(today) || {};
+
+  if (q.match(/mark\s+(?:all|everyone|whole class|all students)\s+present/i) || q.match(/mark\s+present\s+(?:all|everyone)/i)) {
+    students.forEach((s: any) => { todayRecord[s.id] = "present"; });
+    storage.saveAttendance(today, todayRecord);
+    window.dispatchEvent(new CustomEvent("attendance-updated"));
+    window.dispatchEvent(new Event("storage"));
+    sounds.playSuccess?.();
+    haptics.medium?.();
+
+    return {
+      text: `✅ **Attendance Marked for Entire Class!**\n\n• Date: **${format(new Date(), "EEEE, MMMM d, yyyy")}**\n• Status: **All ${students.length} students marked Present** 🎉\n• Present Count: **${students.length} / ${students.length} (100%)**`,
+      marked: true,
+    };
+  }
+
+  if (q.match(/mark\s+(?:all|everyone|whole class|all students)\s+absent/i) || q.match(/mark\s+absent\s+(?:all|everyone)/i)) {
+    students.forEach((s: any) => { todayRecord[s.id] = "absent"; });
+    storage.saveAttendance(today, todayRecord);
+    window.dispatchEvent(new CustomEvent("attendance-updated"));
+    window.dispatchEvent(new Event("storage"));
+    sounds.playSuccess?.();
+    haptics.medium?.();
+
+    return {
+      text: `❌ **Attendance Marked for Entire Class!**\n\n• Date: **${format(new Date(), "EEEE, MMMM d, yyyy")}**\n• Status: **All ${students.length} students marked Absent**`,
+      marked: true,
+    };
+  }
+
+  const isAbsentStatus = q.includes("absent") || q.includes("missing") || q.includes("bunk");
+  const statusToSet = isAbsentStatus ? "absent" : "present";
+
+  const matchedStudents = students.filter((s: any) => {
+    const nameMatch = s.name.toLowerCase().split(" ").some((part: string) => part.length >= 2 && q.includes(part));
+    const rollMatch = s.rollNo && q.match(new RegExp(`\\broll\\s*#?\\s*${s.rollNo}\\b`, "i"));
+    const numMatch = s.rollNo && q.split(/\s+/).some((w) => w === String(s.rollNo));
+    return nameMatch || rollMatch || numMatch;
+  });
+
+  if (matchedStudents.length > 0) {
+    matchedStudents.forEach((s: any) => {
+      todayRecord[s.id] = statusToSet;
+    });
+
+    storage.saveAttendance(today, todayRecord);
+    window.dispatchEvent(new CustomEvent("attendance-updated"));
+    window.dispatchEvent(new Event("storage"));
+    sounds.playSuccess?.();
+    haptics.medium?.();
+
+    const presentCount = students.filter((s: any) => todayRecord[s.id] === "present").length;
+    const namesFormatted = matchedStudents.map((s: any) => `**${s.name}** (Roll: ${s.rollNo || "N/A"})`).join(", ");
+
+    return {
+      text: `${statusToSet === "present" ? "✅" : "❌"} **Attendance Marked Successfully!**\n\n• Student(s): ${namesFormatted}\n• Status Today (${today}): **${statusToSet === "present" ? "Present ✅" : "Absent ❌"}**\n• Class Present Today: **${presentCount} / ${students.length}**`,
+      marked: true,
+    };
+  }
+
+  return { text: "", marked: false };
+}
+
+function handleSettingsUpdateCommand(userQuery: string): { text: string; updated: boolean } {
+  const q = userQuery.toLowerCase().trim();
+  const isSettingIntent = q.match(/\b(change|update|set|modify|switch|enable|toggle)\b.*(college|department|branch|class|semester|section|tutor|name|email|theme|dark|light)/i);
+
+  if (!isSettingIntent) return { text: "", updated: false };
+
+  const setupData = JSON.parse(localStorage.getItem("setupData") ?? "{}");
+  const user = JSON.parse(localStorage.getItem("user") ?? "{}");
+
+  const extractVal = (pattern: RegExp): string | null => {
+    const match = userQuery.match(pattern);
+    return match && match[1] ? match[1].trim() : null;
+  };
+
+  let fieldName = "";
+  let newValue = "";
+
+  if (q.includes("college")) {
+    const val = extractVal(/(?:college|college name)\s+(?:to|as|=|is)\s+(.+)$/i);
+    if (val) {
+      setupData.collegeName = val;
+      fieldName = "College Name";
+      newValue = val;
+    }
+  } else if (q.includes("department") || q.includes("dept")) {
+    const val = extractVal(/(?:department|dept)\s+(?:to|as|=|is)\s+(.+)$/i);
+    if (val) {
+      setupData.department = val;
+      fieldName = "Department";
+      newValue = val;
+    }
+  } else if (q.includes("branch")) {
+    const val = extractVal(/branch\s+(?:to|as|=|is)\s+(.+)$/i);
+    if (val) {
+      setupData.branch = val;
+      fieldName = "Branch";
+      newValue = val;
+    }
+  } else if (q.includes("class name") || q.match(/\bclass\s+(?:to|as|=|is)\b/i)) {
+    const val = extractVal(/class\s+(?:name\s+)?(?:to|as|=|is)\s+(.+)$/i);
+    if (val) {
+      setupData.className = val;
+      fieldName = "Class Name";
+      newValue = val;
+    }
+  } else if (q.includes("semester") || q.includes("sem")) {
+    const val = extractVal(/(?:semester|sem)\s+(?:to|as|=|is)\s+(.+)$/i);
+    if (val) {
+      const num = parseInt(val.replace(/\D/g, ""), 10);
+      setupData.semester = num ? String(num) : val;
+      fieldName = "Semester";
+      newValue = setupData.semester;
+    }
+  } else if (q.includes("section") || q.includes("sec")) {
+    const val = extractVal(/(?:section|sec)\s+(?:to|as|=|is)\s+(.+)$/i);
+    if (val) {
+      setupData.section = val.toUpperCase();
+      fieldName = "Section";
+      newValue = setupData.section;
+    }
+  } else if (q.includes("tutor")) {
+    if (q.includes("phone") || q.includes("number") || q.includes("contact")) {
+      const val = extractVal(/tutor\s+(?:phone|number|contact)\s+(?:to|as|=|is)\s+(.+)$/i);
+      if (val) {
+        setupData.tutorPhone = val;
+        fieldName = "Tutor Phone";
+        newValue = val;
+      }
+    } else if (q.includes("email")) {
+      const val = extractVal(/tutor\s+email\s+(?:to|as|=|is)\s+(.+)$/i);
+      if (val) {
+        setupData.tutorEmail = val;
+        fieldName = "Tutor Email";
+        newValue = val;
+      }
+    } else {
+      const val = extractVal(/tutor\s+(?:name\s+)?(?:to|as|=|is)\s+(.+)$/i);
+      if (val) {
+        setupData.tutorName = val;
+        fieldName = "Tutor Name";
+        newValue = val;
+      }
+    }
+  } else if (q.includes("my name") || q.includes("user name") || q.includes("cr name")) {
+    const val = extractVal(/(?:my name|user name|cr name)\s+(?:to|as|=|is)\s+(.+)$/i);
+    if (val) {
+      user.name = val;
+      setupData.name = val;
+      fieldName = "Class Representative Name";
+      newValue = val;
+    }
+  } else if (q.match(/\b(my email|user email|email)\s+(?:to|as|=|is)\b/i)) {
+    const val = extractVal(/(?:email|my email)\s+(?:to|as|=|is)\s+(.+)$/i);
+    if (val) {
+      user.email = val;
+      setupData.email = val;
+      fieldName = "Email Address";
+      newValue = val;
+    }
+  } else if (q.includes("theme") || q.includes("dark mode") || q.includes("light mode")) {
+    const mode = (q.includes("dark") || q.includes("night")) ? "dark" : "light";
+    localStorage.setItem("app-theme-mode", mode);
+    window.dispatchEvent(new CustomEvent("theme-changed", { detail: mode }));
+    window.dispatchEvent(new Event("storage"));
+    sounds.playSuccess?.();
+    haptics.medium?.();
+    return {
+      text: `🎨 **App Theme Changed!**\n\n• Theme set to **${mode === "dark" ? "Dark Mode 🌙" : "Light Mode ☀️"}**\n• All app views updated instantly.`,
+      updated: true,
+    };
+  }
+
+  if (fieldName && newValue) {
+    localStorage.setItem("setupData", JSON.stringify(setupData));
+    localStorage.setItem("user", JSON.stringify(user));
+    window.dispatchEvent(new CustomEvent("setup-updated"));
+    window.dispatchEvent(new CustomEvent("user-updated"));
+    window.dispatchEvent(new Event("storage"));
+    sounds.playSuccess?.();
+    haptics.medium?.();
+
+    return {
+      text: `⚙️ **Setting Updated Successfully!**\n\n• Field: **${fieldName}**\n• New Value: **"${newValue}"**\n\nYour app profile, headers, and exports have been updated in real-time.`,
+      updated: true,
+    };
+  }
+
+  return { text: "", updated: false };
+}
+
+function handleAttendancePercentageAndTargets(userQuery: string): string | null {
+  const q = userQuery.toLowerCase().trim();
+  const isPctQuery = q.match(/attendance percentage|attendance %|percentage|percent|pct|target|reach|how many.*class|bunk|miss.*class|skip.*class|what if/i);
+
+  if (!isPctQuery) return null;
+
+  const students = storage.getStudents();
+  const records = JSON.parse(localStorage.getItem("attendanceRecords") ?? "{}");
+  const allDays = Object.values(records) as Record<string, string>[];
+
+  if (students.length === 0) {
+    return "⚠️ No students enrolled yet in class to analyze attendance percentage.";
+  }
+
+  const targetMatch = q.match(/\b(75|80|85|90|95|60|70)\b/);
+  const targetPct = targetMatch ? parseInt(targetMatch[1], 10) : 75;
+
+  const missMatch = q.match(/(?:miss|bunk|skip|absent for)\s+(\d+)\s+(?:class|period|day)s?/i) || q.match(/if i (?:miss|bunk|skip)\s+(\d+)/i);
+  const missClasses = missMatch ? parseInt(missMatch[1], 10) : null;
+
+  const attendMatch = q.match(/(?:attend|present for)\s+(\d+)\s+(?:class|period|day)s?/i);
+  const attendClasses = attendMatch ? parseInt(attendMatch[1], 10) : null;
+
+  const studentMatch = students.find((s: any) =>
+    s.name.toLowerCase().split(" ").some((part: string) => part.length >= 2 && q.includes(part)) ||
+    (s.rollNo && (q.includes(`roll ${s.rollNo}`) || q.includes(`roll #${s.rollNo}`) || q.replace(/\D/g, "") === String(s.rollNo)))
+  );
+
+  if (studentMatch) {
+    const total = allDays.filter((d) => d[studentMatch.id] !== undefined).length;
+    const present = allDays.filter((d) => d[studentMatch.id] === "present").length;
+    const currentPct = total > 0 ? Math.round((present / total) * 100) : 0;
+
+    let resText = `📊 **Attendance Percentage Analysis for ${studentMatch.name}**\n`;
+    resText += `• Roll No: **${studentMatch.rollNo || "N/A"}**\n`;
+    resText += `• Present Days: **${present} / ${total} days**\n`;
+    resText += `• Current Rate: **${currentPct}%** ${currentPct >= 75 ? "✅ (Above 75%)" : "⚠️ (Below 75%)"}\n\n`;
+
+    if (missClasses !== null) {
+      const newTotal = total + missClasses;
+      const newPct = newTotal > 0 ? Math.floor((present / newTotal) * 100) : 0;
+      resText += `🔮 **What-If Calculation (Missing ${missClasses} classes)**:\n`;
+      resText += `• Total Classes: ${total} → ${newTotal}\n`;
+      resText += `• Attendance Rate: **${currentPct}% → ${newPct}%** ${newPct >= 75 ? "✅" : "⚠️ Warning!"}\n\n`;
+    }
+
+    if (attendClasses !== null) {
+      const newTotal = total + attendClasses;
+      const newPresent = present + attendClasses;
+      const newPct = newTotal > 0 ? Math.floor((newPresent / newTotal) * 100) : 0;
+      resText += `📈 **What-If Calculation (Attending next ${attendClasses} classes)**:\n`;
+      resText += `• Total Classes: ${total} → ${newTotal}\n`;
+      resText += `• Attendance Rate: **${currentPct}% → ${newPct}%** 🎉\n\n`;
+    }
+
+    if (currentPct < targetPct) {
+      const needed = Math.ceil((targetPct * total - 100 * present) / (100 - targetPct));
+      resText += `🎯 **Target ${targetPct}% Calculator**:\n`;
+      resText += `• Must attend the next **${needed > 0 ? needed : 1} consecutive classes** without missing any to reach **${targetPct}%**.`;
+    } else {
+      const canMiss = Math.floor((100 * present - targetPct * total) / targetPct);
+      resText += `🛡️ **Safety Margin for ${targetPct}%**:\n`;
+      resText += `• Can safely miss **${canMiss >= 0 ? canMiss : 0} consecutive classes** and stay above **${targetPct}%**.`;
+    }
+
+    return resText;
+  }
+
+  const studentStats = students.map((s: any) => {
+    const total = allDays.filter((d) => d[s.id] !== undefined).length;
+    const present = allDays.filter((d) => d[s.id] === "present").length;
+    const pct = total > 0 ? Math.round((present / total) * 100) : 0;
+    return { name: s.name, rollNo: s.rollNo, total, present, pct };
+  });
+
+  const avgPct = studentStats.length > 0
+    ? Math.round(studentStats.reduce((sum, s) => sum + s.pct, 0) / studentStats.length)
+    : 0;
+
+  let resText = `📊 **Class Overall Attendance Percentage & Target Calculator**\n\n`;
+  resText += `• Class Average: **${avgPct}%**\n`;
+  resText += `• Total Enrolled: **${students.length} students**\n`;
+  resText += `• Total Recorded Days: **${allDays.length} sessions**\n`;
+  resText += `• Below 75% Threshold: **${studentStats.filter((s) => s.pct < 75).length} students**\n\n`;
+
+  resText += `💡 *Tip: Specify a student name or roll number (e.g. "Rahul attendance percentage" or "How many classes does roll 12 need for 80%?") for personalized what-if calculations.*`;
+  return resText;
+}
+
+function handleHolidayQuery(userQuery: string): string | null {
+  const q = userQuery.toLowerCase().trim();
+  const isHolidayIntent = q.match(/\b(holiday|holidays|vacation|leave|festival|off day|off days)\b/i);
+
+  if (!isHolidayIntent) return null;
+
+  const currentYear = new Date().getFullYear();
+  const todayDate = new Date();
+  const todayStr = format(todayDate, "yyyy-MM-dd");
+
+  const cachedList = holidayManager.getAll();
+  const defaults = getDefaultHolidaysForYear(currentYear);
+  const allHolidays = cachedList.length > 0 ? cachedList : defaults;
+
+  const futureHolidays = allHolidays.filter((h) => h.date && h.date >= todayStr && h.type !== "WEEKLY_OFF");
+  futureHolidays.sort((a, b) => a.date.localeCompare(b.date));
+
+  if (q.includes("tomorrow")) {
+    const tomorrowDate = new Date();
+    tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+    const tomorrowStr = format(tomorrowDate, "yyyy-MM-dd");
+
+    const matched = holidayService.isHolidayDate(tomorrowStr, allHolidays);
+    if (matched) {
+      return `🎉 **Yes! Tomorrow (${format(tomorrowDate, "EEEE, MMM d")}) is a Holiday!**\n\n• Holiday Name: **${matched.name}**\n• Type: ${matched.note || matched.type}\n• Enjoy your day off! 🌴`;
+    } else {
+      return `📅 **Tomorrow (${format(tomorrowDate, "EEEE, MMM d")}) is a regular working day.**\n\nNext upcoming holiday: **${futureHolidays[0]?.name || "None scheduled"}** on **${futureHolidays[0]?.date || "N/A"}**.`;
+    }
+  }
+
+  const matchedHoliday = allHolidays.find((h) =>
+    q.includes(h.name.toLowerCase()) ||
+    (h.localName && q.includes(h.localName.toLowerCase()))
+  );
+
+  if (matchedHoliday) {
+    const hDate = new Date(matchedHoliday.date);
+    const diffTime = hDate.getTime() - todayDate.getTime();
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    const countdown = diffDays === 0 ? "Today! 🎉" : diffDays === 1 ? "Tomorrow! ⚡" : diffDays > 0 ? `In ${diffDays} days ⏳` : "Passed this year";
+
+    return `🗓️ **Holiday Details: ${matchedHoliday.name}**\n\n• Date: **${format(hDate, "EEEE, MMMM d, yyyy")}**\n• Type: **${matchedHoliday.note || matchedHoliday.type}**\n• Region: **${matchedHoliday.state === "TN" ? "Tamil Nadu Regional" : "National / All"}**\n• Countdown: **${countdown}**`;
+  }
+
+  if (futureHolidays.length === 0) {
+    return `🌴 **No upcoming holidays remaining for ${currentYear}.**`;
+  }
+
+  const topUpcoming = futureHolidays.slice(0, 6);
+  const formattedList = topUpcoming.map((h) => {
+    const hDate = new Date(h.date);
+    const diffTime = hDate.getTime() - todayDate.getTime();
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    const badge = diffDays === 0 ? "🔥 Today!" : diffDays === 1 ? "⚡ Tomorrow!" : `⏳ In ${diffDays} days`;
+    const typeLabel = h.state === "TN" ? "📍 TN Regional" : "🇮🇳 National Public";
+
+    return `• **${h.name}** — **${format(hDate, "MMM d, yyyy")}** (${format(hDate, "EEEE")})\n  ${typeLabel} | ${badge}`;
+  }).join("\n\n");
+
+  return `🎉 **Upcoming Holidays & Offs (${futureHolidays.length} Total)**:\n\n${formattedList}\n\n💡 *Navigate to /app/holidays for full holiday calendar.*`;
+}
+
 // ─── Smart local NLP fallback ─────────────────────────────────────────────────
-// This runs WITHOUT any API — answers directly from localStorage data
+// Answers directly from local storage & faculty data when offline or as instant fallback
 
 function localAnswer(userMessage: string): string {
   const q        = userMessage.toLowerCase().trim();
+
+  // 1. Mark Attendance Command
+  const markRes = handleMarkAttendanceCommand(userMessage);
+  if (markRes.marked) return markRes.text;
+
+  // 2. Settings Update Command
+  const settingsRes = handleSettingsUpdateCommand(userMessage);
+  if (settingsRes.updated) return settingsRes.text;
+
+  // 3. Attendance Percentage & Target Calculator
+  const pctRes = handleAttendancePercentageAndTargets(userMessage);
+  if (pctRes) return pctRes;
+
+  // 4. Upcoming Holidays Query
+  const holidayRes = handleHolidayQuery(userMessage);
+  if (holidayRes) return holidayRes;
+
   const students = storage.getStudents();
+  const facList  = facultyStorage.getAll();
   const records  = JSON.parse(localStorage.getItem("attendanceRecords") ?? "{}");
   const today    = format(new Date(), "yyyy-MM-dd");
   const rec      = records[today] ?? {};
@@ -155,11 +583,69 @@ function localAnswer(userMessage: string): string {
   const absentList   = students.filter((s: any) => rec[s.id] === "absent");
   const unmarkedList = students.filter((s: any) => !rec[s.id]);
 
+  // Absentees contact numbers
+  if (q.match(/absent.*(phone|contact|number|mobile|detail)|call.*absent|phone.*absent/)) {
+    if (absentList.length === 0)
+      return "✅ No absentees recorded today" + (unmarkedList.length > 0 ? ` (${unmarkedList.length} students not yet marked).` : "!");
+    return `📞 **Absentees Contact Details (${absentList.length})**:\n` + absentList.map((s: any) =>
+      `• **${s.name}** (Roll: ${s.rollNo || "N/A"})\n  📱 Phone: **${s.phone || "Not provided"}**\n  📧 Email: ${s.email || "N/A"}${s.parentPhone ? `\n  👨‍👩‍👦 Parent: ${s.parentPhone}` : ""}`
+    ).join("\n\n");
+  }
+
   // Absentees
   if (q.match(/absent|who.*missing|didn.t come|bunk|bunked/)) {
     if (absentList.length === 0)
       return "✅ No absentees recorded today" + (unmarkedList.length > 0 ? ` — but ${unmarkedList.length} students haven't been marked yet.` : "!");
-    return `📋 **Absentees today (${absentList.length})**:\n${absentList.map((s: any) => `• ${s.name} (${s.rollNo})`).join("\n")}`;
+    return `📋 **Absentees today (${absentList.length})**:\n${absentList.map((s: any) => `• **${s.name}** (Roll: ${s.rollNo || "N/A"}) — 📱 ${s.phone || "No phone"}`).join("\n")}`;
+  }
+
+  // Student specific search / contact query (e.g. "Rahul phone number", "find student Priya", "contact of roll 12")
+  if (q.match(/\b(phone|contact|mobile|number|email|detail|info|address|parent|hostel|roll|reg|find|search)\b/) &&
+      !q.match(/faculty|teacher|tutor|class|attendance|summary/)) {
+    const cleanQ = q.replace(/phone|contact|mobile|number|email|detail|info|show|give|me|what|is|the|for|of|student|find|search|tell|about/gi, "").trim();
+    if (cleanQ.length >= 1) {
+      const matched = students.filter((s: any) =>
+        s.name.toLowerCase().includes(cleanQ) ||
+        String(s.rollNo).toLowerCase() === cleanQ ||
+        String(s.regNo).toLowerCase().includes(cleanQ) ||
+        (s.phone && s.phone.replace(/\D/g, "").includes(cleanQ))
+      );
+
+      if (matched.length > 0) {
+        return matched.map((s: any) => {
+          const allDays = Object.values(records) as Record<string, string>[];
+          const total   = allDays.filter((d) => d[s.id] !== undefined).length;
+          const present = allDays.filter((d) => d[s.id] === "present").length;
+          const pct     = total > 0 ? Math.round((present / total) * 100) : 0;
+          const todayStatus = rec[s.id] ? (rec[s.id] === "present" ? "✅ Present today" : "❌ Absent today") : "⏳ Today not marked";
+
+          return `👤 **Student Details: ${s.name}**\n• 🔢 Roll No: **${s.rollNo || "N/A"}**\n• 🪪 Reg No: **${s.regNo || "N/A"}**\n• 📱 Phone: **${s.phone || "Not provided"}**\n• 📧 Email: **${s.email || "Not provided"}**\n• 👨‍👩‍👦 Parent Contact: **${s.parentPhone || s.parentContact || "Not provided"}**\n• 🏠 Status: **${s.hostelStatus || "Day Scholar"}**\n• 📊 Overall Attendance: **${pct}%** (${present}/${total} days)\n• 📅 Status Today: **${todayStatus}**`;
+        }).join("\n\n");
+      }
+    }
+  }
+
+  // Faculty / Teacher / Tutor contact queries
+  if (q.match(/faculty|teacher|professor|sir|mam|advisor|tutor/)) {
+    if (q.match(/tutor/)) {
+      return `👨‍🏫 **Class Tutor**: ${setup.tutorName || "Not assigned"}\n📱 Phone: **${setup.tutorPhone || "Not set"}**\n📧 Email: **${setup.tutorEmail || "Not set"}**`;
+    }
+    const cleanQ = q.replace(/faculty|teacher|professor|sir|mam|advisor|tutor|phone|contact|number|email|who|is|for|of|show|give|me|what/gi, "").trim();
+    if (cleanQ.length >= 2) {
+      const matches = facList.filter((f) =>
+        f.name.toLowerCase().includes(cleanQ) ||
+        f.subjects.some((sub) => sub.toLowerCase().includes(cleanQ)) ||
+        f.department.toLowerCase().includes(cleanQ)
+      );
+      if (matches.length > 0) {
+        return matches.map((f) =>
+          `👨‍🏫 **Faculty Details: ${f.title} ${f.name}**\n• 💼 Designation: ${f.designation} (${f.department})\n• 📱 Phone: **${f.phone || "Not provided"}**\n• 📧 Email: **${f.email || "Not provided"}**\n• 📚 Subjects: ${f.subjects.join(", ") || "N/A"}${f.isClassAdvisor ? "\n• ⭐ Class Advisor" : ""}`
+        ).join("\n\n");
+      }
+    }
+    if (facList.length > 0) {
+      return `👨‍🏫 **Faculty Directory (${facList.length} Members)**:\n` + facList.map((f) => `• **${f.title} ${f.name}** (${f.subjects.join(", ") || f.department}) — 📱 **${f.phone || "No phone"}**`).join("\n");
+    }
   }
 
   // Present count
@@ -181,7 +667,7 @@ function localAnswer(userMessage: string): string {
       const total   = allDays.filter((d: any) => d[s.id] !== undefined).length;
       const present = allDays.filter((d: any) => d[s.id] === "present").length;
       const pct     = total > 0 ? Math.round((present / total) * 100) : 0;
-      return `• ${s.name} — ${pct}%`;
+      return `• **${s.name}** (Roll: ${s.rollNo || "N/A"}) — **${pct}%** | 📱 ${s.phone || "No phone"}`;
     }).join("\n")}`;
   }
 
@@ -191,9 +677,9 @@ function localAnswer(userMessage: string): string {
       const allDays = Object.values(records) as Record<string, string>[];
       const total   = allDays.filter((d) => d[s.id] !== undefined).length;
       const present = allDays.filter((d) => d[s.id] === "present").length;
-      return { name: s.name, pct: total > 0 ? Math.round((present / total) * 100) : 0 };
+      return { name: s.name, rollNo: s.rollNo, pct: total > 0 ? Math.round((present / total) * 100) : 0 };
     }).sort((a, b) => b.pct - a.pct).slice(0, 5);
-    return `🏆 **Top 5 Performers**:\n${stats.map((s, i) => `${i + 1}. ${s.name} — ${s.pct}%`).join("\n")}`;
+    return `🏆 **Top 5 Performers**:\n${stats.map((s, i) => `${i + 1}. **${s.name}** (Roll: ${s.rollNo || "N/A"}) — **${s.pct}%**`).join("\n")}`;
   }
 
   // Summary
@@ -254,7 +740,7 @@ function localAnswer(userMessage: string): string {
     const hour  = new Date().getHours();
     const greet = hour < 12 ? "Good Morning" : hour < 17 ? "Good Afternoon" : "Good Evening";
     const name  = user.name ? `, ${user.name.split(" ")[0]}` : "";
-    return `${greet}${name}! 👋 I'm Nova, your AI assistant.\n\nI can help you with:\n• 📊 Today's attendance\n• 👥 Student information\n• 📅 Timetable & schedule\n• 📈 Analytics & reports\n\nWhat would you like to know?`;
+    return `${greet}${name}! 👋 I'm Nova, your AI assistant.\n\nI can analyze all your live class data in real-time:\n• 📊 Today's attendance & absentees\n• 📞 Student details & contact directory\n• 👨‍🏫 Faculty contacts & schedules\n• 📈 Analytics & attendance reports\n\nWhat would you like to know?`;
   }
 
   // Thanks
@@ -266,12 +752,12 @@ function localAnswer(userMessage: string): string {
 
   // Help
   if (q.match(/help|what can you|features|capabilities/)) {
-    return `💡 **What I can help with:**\n\n📊 **Attendance**\n• "Show absentees today"\n• "Who has low attendance?"\n• "How many present?"\n• "Attendance summary"\n\n📅 **Timetable**\n• "Next class?"\n• "Current class?"\n• "Today's schedule"\n\n👥 **Students**\n• "Top performers"\n• "Class strength"\n• "Find student [name]"\n\n📈 **Analytics**\n• "Generate report"\n• "Attendance trends"`;
+    return `💡 **What I can help with:**\n\n📊 **Attendance**\n• "Show absentees today"\n• "Absentees phone numbers"\n• "Who has low attendance?"\n• "Attendance summary"\n\n👥 **Student Details & Contact Info**\n• "Find student Rahul"\n• "Phone number of roll 12"\n• "Contact details for Priya"\n\n👨‍🏫 **Faculty & Timetable**\n• "Next class?"\n• "Faculty contact info"\n• "Today's schedule"`;
   }
 
   // Class info
   if (q.match(/class.*name|my class|which class|department|college|semester/)) {
-    return `🏫 **Class Info**:\nCollege: ${setup.collegeName || "Not set"}\nDepartment: ${setup.department || "Not set"}\nClass: ${setup.className || "Not set"}\nSemester: ${setup.semester || "Not set"}\nTutor: ${setup.tutorName || "Not set"}`;
+    return `🏫 **Class Info**:\nCollege: ${setup.collegeName || "Not set"}\nDepartment: ${setup.department || "Not set"}\nClass: ${setup.className || "Not set"}\nSemester: ${setup.semester || "Not set"}\nTutor: ${setup.tutorName || "Not set"} (Phone: ${setup.tutorPhone || "N/A"})`;
   }
 
   // Fallback to nlp.ts Intent Analyzer
@@ -330,8 +816,9 @@ function parseActions(userText: string, botText: string): { label: string; path:
     [/timetable|schedule|class timing/i,                       "Timetable",       "/app/timetable"],
     [/analytics|report|chart|statistics/i,                     "Analytics",       "/app/analytics"],
     [/dashboard|home page/i,                                   "Dashboard",       "/app"],
-    [/profile|settings|account/i,                              "Profile",         "/app/profile"],
-    [/faculty/i,                                               "Faculty",         "/app/faculty"],
+    [/profile|settings|account/i,                              "Profile & Settings", "/app/profile"],
+    [/faculty/i,                                               "Faculty",            "/app/faculty"],
+    [/holiday|vacation|leave|festival/i,                       "Holidays",           "/app/holidays"],
   ];
   for (const [regex, label, path] of navMap) {
     if (regex.test(combined) && !actions.find((a) => a.path === path))
