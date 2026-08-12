@@ -57,6 +57,8 @@ import { checkEnvironmentHealth, SystemHealthReport } from "../utils/envHealth";
 
 function EnvHealthBadge() {
   const [report, setReport] = useState<SystemHealthReport | null>(null);
+  const [tapCount, setTapCount] = useState(0);
+  const resetTimer = useRef<ReturnType<typeof setTimeout>>();
 
   useEffect(() => {
     checkEnvironmentHealth().then(setReport);
@@ -66,27 +68,50 @@ function EnvHealthBadge() {
 
   const isHealthy = report.healthy;
 
+  const handleBadgeTap = () => {
+    sounds.playClick();
+    haptics.light();
+
+    const nextCount = tapCount + 1;
+    setTapCount(nextCount);
+
+    if (resetTimer.current) {
+      clearTimeout(resetTimer.current);
+    }
+
+    if (nextCount >= 7) {
+      setTapCount(0);
+      toast.info("Developer Mode Triggered", {
+        description: "Passcode required to access Dev Console.",
+      });
+      window.dispatchEvent(new CustomEvent("open-dev-console", { detail: { locked: true } }));
+    } else {
+      resetTimer.current = setTimeout(() => {
+        setTapCount(0);
+      }, 2500);
+    }
+  };
+
   return (
     <button
       type="button"
-      onClick={() => {
-        sounds.playClick();
-        haptics.light();
-        window.dispatchEvent(new CustomEvent("open-dev-console"));
-      }}
-      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all ${
+      onClick={handleBadgeTap}
+      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all select-none active:scale-95 ${
         isHealthy
           ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20"
           : "bg-amber-500/15 text-amber-300 border-amber-500/40 hover:bg-amber-500/25 animate-pulse"
       }`}
       title={
         isHealthy
-          ? "All required environment variables are defined. Click to open Dev Console."
-          : `Missing configuration: ${report.missingRequired.join(", ")}. Click to open Dev Console.`
+          ? "All required environment variables are defined."
+          : `Missing configuration: ${report.missingRequired.join(", ")}`
       }
     >
       <KeyRound size={12} />
-      <span>{isHealthy ? "API Configured" : `${report.missingRequired.length} Config Missing`}</span>
+      <span>
+        {isHealthy ? "API Configured" : `${report.missingRequired.length} Config Missing`}
+        {tapCount > 0 && tapCount < 7 ? ` (${tapCount}/7)` : ""}
+      </span>
     </button>
   );
 }
