@@ -18,6 +18,7 @@ import {
   Database,
   Activity,
   Camera,
+  KeyRound,
 } from "lucide-react";
 import { AnimatedIcon } from "../components/AnimatedIcon";
 import { MagicCard } from "../components/MagicCard";
@@ -52,6 +53,43 @@ import { SecurityScoreWidget } from "../components/SecurityScoreWidget";
 import { DynamicThemeAmbient, useDynamicTheme } from "../components/DynamicThemeAmbient";
 import { BirthdayCelebrationWidget } from "../components/BirthdayCelebrationWidget";
 import { MonthlyAttendanceTimeline } from "../components/MonthlyAttendanceTimeline";
+import { checkEnvironmentHealth, SystemHealthReport } from "../utils/envHealth";
+
+function EnvHealthBadge() {
+  const [report, setReport] = useState<SystemHealthReport | null>(null);
+
+  useEffect(() => {
+    checkEnvironmentHealth().then(setReport);
+  }, []);
+
+  if (!report) return null;
+
+  const isHealthy = report.healthy;
+
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        sounds.playClick();
+        haptics.light();
+        window.dispatchEvent(new CustomEvent("open-dev-console"));
+      }}
+      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all ${
+        isHealthy
+          ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20"
+          : "bg-amber-500/15 text-amber-300 border-amber-500/40 hover:bg-amber-500/25 animate-pulse"
+      }`}
+      title={
+        isHealthy
+          ? "All required environment variables are defined. Click to open Dev Console."
+          : `Missing configuration: ${report.missingRequired.join(", ")}. Click to open Dev Console.`
+      }
+    >
+      <KeyRound size={12} />
+      <span>{isHealthy ? "API Configured" : `${report.missingRequired.length} Config Missing`}</span>
+    </button>
+  );
+}
 
 // Safe localStorage helpers
 const safeGetItem = (key: string, fallback = "{}") => {
@@ -329,9 +367,10 @@ export function Home() {
         animate={{ opacity: 1, y: 0 }}
         className="flex justify-between items-center"
       >
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 flex-wrap">
           <h1 className="text-2xl font-bold text-white">Dashboard</h1>
           <div ref={networkStatusRef}><NetworkStatusWidget /></div>
+          <EnvHealthBadge />
         </div>
         <div className="flex gap-3">
           {/* Edit / Pen icon → opens Edit Profile */}
