@@ -326,24 +326,43 @@ function CompanionOption({ id, label, emoji, selected, onSelect }: {
 
 // ─── Step 1: Welcome ──────────────────────────────────────────────────────────
 
-function StepWelcome({ name }: { name?: string }) {
+function StepWelcome({
+  name,
+  acceptedTerms,
+  acceptedPrivacy,
+  onAcceptTerms,
+  onAcceptPrivacy,
+  showErrors,
+}: {
+  name?: string;
+  acceptedTerms: boolean;
+  acceptedPrivacy: boolean;
+  onAcceptTerms: (v: boolean) => void;
+  onAcceptPrivacy: (v: boolean) => void;
+  showErrors: boolean;
+}) {
+  const [showTermsModal, setShowTermsModal] = useState(false);
+  const [showPrivacyModal, setShowPrivacyModal] = useState(false);
+  const bothAccepted = acceptedTerms && acceptedPrivacy;
+
   return (
-    <motion.div className="text-center space-y-6 py-4" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
+    <motion.div className="text-center space-y-5 py-2" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
       <motion.div animate={{ rotate: [0, 10, -10, 0], scale: [1, 1.1, 1] }}
         transition={{ duration: 2.5, repeat: Infinity, ease: "easeInOut" }}
-        className="text-7xl mx-auto w-24 h-24 flex items-center justify-center">🎓</motion.div>
-      <div className="space-y-3">
+        className="text-6xl mx-auto w-20 h-20 flex items-center justify-center">🎓</motion.div>
+      <div className="space-y-2">
         <motion.h2 initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}
-          className="text-white font-bold" style={{ fontSize: "clamp(1.5rem, 4vw, 2rem)" }}>
+          className="text-white font-bold" style={{ fontSize: "clamp(1.4rem, 4vw, 1.8rem)" }}>
           Welcome{name ? `, ${name.split(" ")[0]}` : ""}!
         </motion.h2>
         <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.35 }}
-          className="text-white/60 leading-relaxed max-w-xs mx-auto" style={{ fontSize: "0.95rem" }}>
-          Let's set up your ClassRep account in just a few quick steps. Your dashboard awaits.
+          className="text-white/60 leading-relaxed max-w-xs mx-auto text-sm">
+          Let's set up your ClassRep account in a few quick steps. Please review and accept our policies to start.
         </motion.p>
       </div>
+
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }}
-        className="flex flex-col gap-2 max-w-xs mx-auto">
+        className="flex flex-col gap-2 max-w-xs mx-auto text-left">
         {[
           { icon: "🏫", text: "Academic details" },
           { icon: "🔐", text: "Security setup" },
@@ -351,13 +370,80 @@ function StepWelcome({ name }: { name?: string }) {
         ].map((item, i) => (
           <motion.div key={i} initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }}
             transition={{ delay: 0.5 + i * 0.1 }}
-            className="flex items-center gap-3 px-4 py-2.5 rounded-xl text-left"
+            className="flex items-center gap-3 px-3.5 py-2 rounded-xl"
             style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.07)" }}>
-            <span className="text-lg">{item.icon}</span>
-            <span className="text-white/70 text-sm">{item.text}</span>
+            <span className="text-base">{item.icon}</span>
+            <span className="text-white/70 text-xs font-medium">{item.text}</span>
           </motion.div>
         ))}
       </motion.div>
+
+      {/* ── Legal Terms & Privacy Agreement Section ── */}
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.6 }}
+        className="rounded-2xl p-4 text-left space-y-3.5 max-w-sm mx-auto mt-2"
+        style={{
+          background: bothAccepted
+            ? "rgba(167,139,250,0.08)"
+            : showErrors
+            ? "rgba(239,68,68,0.08)"
+            : "rgba(255,255,255,0.04)",
+          border: bothAccepted
+            ? "1px solid rgba(167,139,250,0.3)"
+            : showErrors
+            ? "1px solid rgba(239,68,68,0.35)"
+            : "1px solid rgba(255,255,255,0.08)",
+          transition: "background 0.3s, border-color 0.3s",
+        }}
+      >
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="text-base">📋</span>
+            <p className="text-white/85 text-xs font-semibold uppercase tracking-wider">Terms & Privacy Policy *</p>
+          </div>
+          {bothAccepted && (
+            <span className="text-[10px] font-semibold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
+              Accepted ✓
+            </span>
+          )}
+        </div>
+
+        <AnimatePresence>
+          {showErrors && !bothAccepted && (
+            <motion.p
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              className="text-red-400 text-xs font-medium"
+            >
+              ⚠️ You must accept both agreements to proceed.
+            </motion.p>
+          )}
+        </AnimatePresence>
+
+        <LegalCheckbox
+          checked={acceptedTerms}
+          onChange={onAcceptTerms}
+          label="I agree to the"
+          linkLabel="Terms & Conditions"
+          onLinkClick={() => setShowTermsModal(true)}
+          error={showErrors && !acceptedTerms}
+        />
+
+        <LegalCheckbox
+          checked={acceptedPrivacy}
+          onChange={onAcceptPrivacy}
+          label="I agree to the"
+          linkLabel="Privacy Policy"
+          onLinkClick={() => setShowPrivacyModal(true)}
+          error={showErrors && !acceptedPrivacy}
+        />
+      </motion.div>
+
+      <TermsAndConditions open={showTermsModal} onClose={() => setShowTermsModal(false)} />
+      <PrivacyPolicy open={showPrivacyModal} onClose={() => setShowPrivacyModal(false)} />
     </motion.div>
   );
 }
@@ -1228,7 +1314,14 @@ export function SignUp() {
 
   const validateStep = (): boolean => {
     switch (step) {
-      case 1: return true;
+      case 1: // Welcome + Terms Acceptance
+        if (!acceptedTerms || !acceptedPrivacy) {
+          setShowLegalErrors(true);
+          toast.error("Please accept both legal agreements to continue");
+          return false;
+        }
+        setShowLegalErrors(false);
+        return true;
       case 2: // Academic Info
         if (!data.collegeName.trim()) { toast.error("Please enter your college name"); return false; }
         if (!data.department.trim())  { toast.error("Please enter your department");   return false; }
@@ -1289,6 +1382,7 @@ export function SignUp() {
   };
 
   const handleComplete = () => {
+    if (!validateStep()) return;
     // ✅ Merge preferences + legal acceptance into existing user
     const existingUser = (() => { try { return JSON.parse(localStorage.getItem("user") ?? "{}"); } catch { return {}; } })();
     const acceptedAt   = new Date().toISOString();
@@ -1416,7 +1510,16 @@ export function SignUp() {
                 initial="enter" animate="center" exit="exit"
                 transition={{ duration: 0.35, ease: [0.4, 0, 0.2, 1] }}
                 style={{ willChange: "transform, opacity, filter" }}>
-                {step === 1 && <StepWelcome name={userName} />}
+                {step === 1 && (
+                  <StepWelcome
+                    name={userName}
+                    acceptedTerms={acceptedTerms}
+                    acceptedPrivacy={acceptedPrivacy}
+                    onAcceptTerms={setAcceptedTerms}
+                    onAcceptPrivacy={setAcceptedPrivacy}
+                    showErrors={showLegalErrors}
+                  />
+                )}
                 {step === 2 && <StepDetails data={data} onChange={updateField} />}
                 {step === 3 && <StepSecurity data={data} onChange={updateField} />}
                 {step === 4 && <StepTimetable data={data} onChange={updateField} />}
