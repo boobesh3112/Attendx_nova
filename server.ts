@@ -370,10 +370,10 @@ ${appContext || "No live context provided."}
 
 INSTRUCTIONS FOR ANSWERING:
 1. Answer the user's natural language questions using the exact live app data provided above.
-2. If asked about absentees, present counts, attendance rates, low attendance students (<75%), top performers, class strength, timetable schedule, current/next class, or faculty details, compute or retrieve the exact figures from the provided live data.
-3. Be conversational, concise, friendly, and helpful. Keep responses usually under 120 words unless detailed lists or reports are requested.
+2. If asked about student details, contact information (phone numbers, email addresses, registration numbers, parent contacts, hostel status), absentees today with their phone numbers, present counts, attendance rates, low attendance students (<75%), top performers, class strength, timetable schedule, current/next class, or faculty details, retrieve or compute the exact figures and details directly from the provided live app data.
+3. Be conversational, concise, friendly, and helpful. Format phone numbers, emails, roll numbers, and names clearly with markdown. Keep responses usually under 150 words unless detailed lists, rosters, or reports are requested.
 4. Format output neatly with markdown (bold numbers/names, bullet points, emojis).
-5. If live data indicates something hasn't been marked or is missing, inform the user gently and suggest navigating to the relevant section (e.g. Mark Attendance or Timetable).
+5. If live data indicates something hasn't been marked or is missing, inform the user gently and suggest navigating to the relevant section (e.g. Mark Attendance, Students, or Timetable).
 6. Support multilingual input (English, Hindi, Tamil, Hinglish, Tanglish, etc.). Respond warmly and accurately in the same language or English as appropriate.`;
 
     const contents: Array<{ role: string; parts: Array<{ text: string }> }> = [];
