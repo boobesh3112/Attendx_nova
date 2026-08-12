@@ -3,10 +3,11 @@ import { motion, AnimatePresence } from "motion/react";
 import {
   X, Terminal, Cpu, Globe, Database, Trash2, RefreshCw,
   HardDrive, Wifi, WifiOff, Activity, Info, Shield, Eye, EyeOff,
-  Download, AlertTriangle, ChevronRight, ChevronDown,
+  Download, AlertTriangle, ChevronRight, ChevronDown, KeyRound
 } from "lucide-react";
 import { themeSystem } from "../utils/themeSystem";
 import { effectiveAnimLevel } from "../utils/animationMode";
+import { checkEnvironmentHealth, SystemHealthReport } from "../utils/envHealth";
 
 const PASSCODE = "12063112";
 const INACTIVITY_LOCK_MS = 3 * 60 * 1000; // 3 minutes
@@ -193,6 +194,8 @@ function ConsoleContent() {
   const [storageData, setStorageData] = useState(() => getStorageSize());
   const [lsFilter, setLsFilter] = useState("");
   const [showValues, setShowValues] = useState(false);
+  const [envReport, setEnvReport] = useState<SystemHealthReport | null>(null);
+  const [showApiKeys, setShowApiKeys] = useState(false);
   const [logs] = useState<string[]>(() => {
     // Capture recent console activity if available
     return [`[${new Date().toLocaleTimeString()}] Developer Console opened`];
@@ -200,6 +203,10 @@ function ConsoleContent() {
 
   const ua = navigator.userAgent;
   const isOnline = navigator.onLine;
+
+  useEffect(() => {
+    checkEnvironmentHealth().then(setEnvReport);
+  }, []);
 
   const refreshStorage = () => setStorageData(getStorageSize());
 
@@ -277,6 +284,66 @@ function ConsoleContent() {
         <Row label="Platform" value={device} />
         <Row label="Browser" value={browser} />
         <Row label="Build" value="Production" />
+      </Section>
+
+      {/* API Keys & Environment Variables */}
+      <Section title={`API Keys & Environment (${envReport?.healthy === false ? "⚠️ Missing Keys" : "Healthy"})`} icon={KeyRound}>
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-white/50 text-xs">Runtime Environment Keys</span>
+          <button
+            type="button"
+            onClick={() => setShowApiKeys((v) => !v)}
+            className="flex items-center gap-1.5 px-2.5 py-1 glass rounded-lg text-white/80 hover:text-white text-[11px] font-medium transition-all"
+          >
+            {showApiKeys ? <EyeOff size={12} /> : <Eye size={12} />}
+            <span>{showApiKeys ? "Mask Values" : "Show Values"}</span>
+          </button>
+        </div>
+
+        <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+          {envReport?.vars.map((v) => {
+            const rawVal = v.value || "";
+            const displayVal = showApiKeys
+              ? rawVal || "(Unset)"
+              : v.defined
+              ? rawVal
+                ? `${rawVal.slice(0, 6)}...${rawVal.slice(-4)}`
+                : "(Configured)"
+              : "(Unset)";
+
+            return (
+              <div key={v.name} className="p-2.5 rounded-xl bg-white/5 border border-white/10 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-white/90 font-mono text-xs font-semibold truncate">{v.name}</span>
+                    <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-white/10 text-white/60 font-mono">
+                      {v.scope}
+                    </span>
+                  </div>
+                  <span
+                    className={`text-[10px] px-2 py-0.5 rounded-full font-medium flex-shrink-0 ${
+                      v.defined
+                        ? "bg-green-500/20 text-green-300 border border-green-500/30"
+                        : v.required
+                        ? "bg-red-500/20 text-red-300 border border-red-500/30 animate-pulse"
+                        : "bg-amber-500/20 text-amber-300 border border-amber-500/30"
+                    }`}
+                  >
+                    {v.defined ? "Configured" : v.required ? "Missing Required" : "Optional Unset"}
+                  </span>
+                </div>
+
+                <div className="font-mono text-[11px] text-purple-300/80 bg-black/40 p-2 rounded-lg break-all select-all border border-white/5">
+                  {displayVal}
+                </div>
+              </div>
+            );
+          })}
+
+          {!envReport && (
+            <p className="text-white/40 text-xs py-2 text-center">Checking environment variables...</p>
+          )}
+        </div>
       </Section>
 
       {/* Device / Browser Info */}
@@ -398,10 +465,21 @@ export function DevConsole() {
   const [unlocked, setUnlocked] = useState(false);
   const inactivityTimer = useRef<ReturnType<typeof setTimeout>>();
 
-  // Register global opener
+  // Register global opener and custom event
   useEffect(() => {
-    globalOpen = setVisible;
-    return () => { globalOpen = null; };
+    globalOpen = (v: boolean) => {
+      setVisible(v);
+      if (v) setUnlocked(true);
+    };
+    const handleOpen = () => {
+      setVisible(true);
+      setUnlocked(true);
+    };
+    window.addEventListener("open-dev-console", handleOpen);
+    return () => {
+      globalOpen = null;
+      window.removeEventListener("open-dev-console", handleOpen);
+    };
   }, []);
 
   // Keyboard shortcut: Ctrl+Shift+D or Cmd+Shift+D
