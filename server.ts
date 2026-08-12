@@ -2,31 +2,55 @@ import express from "express";
 import path from "path";
 import { GoogleGenAI } from "@google/genai";
 
-async function startServer() {
-  const app = express();
-  const PORT = process.env.PORT || 3000;
+export const app = express();
 
-  app.use(express.json({ limit: "10mb" }));
+app.use(express.json({ limit: "10mb" }));
 
-  // Initialize Gemini client lazily and securely
-  const getGeminiClient = () => {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      throw new Error("GEMINI_API_KEY environment variable is required.");
-    }
-    return new GoogleGenAI({
-      apiKey,
-      httpOptions: {
-        headers: {
-          "User-Agent": "aistudio-build",
-        },
+// Initialize Gemini client lazily and securely
+const getGeminiClient = () => {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error("GEMINI_API_KEY environment variable is required.");
+  }
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        "User-Agent": "aistudio-build",
       },
-    });
-  };
+    },
+  });
+};
 
   // API Health Check
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok", timestamp: new Date().toISOString() });
+  });
+
+  // System Environment Variables Status Endpoint
+  app.get("/api/system/env-status", (_req, res) => {
+    const geminiKey = process.env.GEMINI_API_KEY;
+    const smtpHost = process.env.SMTP_HOST;
+    const smtpUser = process.env.SMTP_USER;
+    const smtpPass = process.env.SMTP_PASS;
+
+    const serverEnv = [
+      { name: "GEMINI_API_KEY", defined: Boolean(geminiKey?.trim() && geminiKey !== "your_gemini_api_key_here"), required: true, value: geminiKey || "" },
+      { name: "SMTP_HOST", defined: Boolean(smtpHost?.trim()), required: false, value: smtpHost || "" },
+      { name: "SMTP_USER", defined: Boolean(smtpUser?.trim()), required: false, value: smtpUser || "" },
+      { name: "SMTP_PASS", defined: Boolean(smtpPass?.trim()), required: false, value: smtpPass || "" },
+      { name: "NODE_ENV", defined: Boolean(process.env.NODE_ENV), required: false, value: process.env.NODE_ENV || "development" },
+      { name: "VERCEL", defined: Boolean(process.env.VERCEL), required: false, value: process.env.VERCEL || "0" },
+    ];
+
+    const missingRequired = serverEnv.filter((e) => e.required && !e.defined).map((e) => e.name);
+
+    res.json({
+      healthy: missingRequired.length === 0,
+      missingRequired,
+      serverEnv,
+      timestamp: new Date().toISOString(),
+    });
   });
 
   // Dynamic Public & State Holiday API Proxy Endpoint
@@ -369,25 +393,33 @@ INSTRUCTIONS FOR ANSWERING:
     }
   });
 
-  // Vite middleware for development vs static build in production
-  if (process.env.NODE_ENV !== "production") {
-    const { createServer: createViteServer } = await import("vite");
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: "spa",
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distPath = path.join(process.cwd(), "dist");
-    app.use(express.static(distPath));
-    app.use((_req, res) => {
-      res.sendFile(path.join(distPath, "index.html"));
+  // Standalone server initialization (for dev mode / Docker / Cloud Run)
+  async function startStandaloneServer() {
+    const PORT = process.env.PORT || 3000;
+
+    if (process.env.NODE_ENV !== "production") {
+      const { createServer: createViteServer } = await import("vite");
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: "spa",
+      });
+      app.use(vite.middlewares);
+    } else {
+      const distPath = path.join(process.cwd(), "dist");
+      app.use(express.static(distPath));
+      app.use((_req, res) => {
+        res.sendFile(path.join(distPath, "index.html"));
+      });
+    }
+
+    app.listen(PORT, "0.0.0.0", () => {
+      console.log(`Server running on http://0.0.0.0:${PORT}`);
     });
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
-    console.log(`Server running on http://0.0.0.0:${PORT}`);
-  });
-}
+  // Only start listening in standalone mode (not Vercel serverless)
+  if (!process.env.VERCEL) {
+    startStandaloneServer();
+  }
 
-startServer();
+  export default app;
