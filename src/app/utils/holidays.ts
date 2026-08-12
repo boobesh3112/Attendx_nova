@@ -133,72 +133,9 @@ export const holidayService = {
         throw new Error(`HTTP ${response.status}`);
       }
     } catch (primaryErr: any) {
-      console.warn("[holidayService] Primary server proxy failed, trying fallback client fetch...", primaryErr);
-      // Fallback direct public API call (Google Calendar Indian Holiday iCal Feed)
-      try {
-        const fallbackRes = await fetch("https://calendar.google.com/calendar/ical/en.indian%23holiday%40group.v.calendar.google.com/public/basic.ics");
-        if (fallbackRes.ok) {
-          const text = await fallbackRes.text();
-          if (text && text.length > 0) {
-            const unfolded = text.replace(/\r?\n[ \t]/g, "");
-            const blocks = unfolded.split("BEGIN:VEVENT");
-            const tnKeywords = ["pongal", "thiruvalluvar", "uzhavar", "tamil", "puthandu", "ayudha", "deepavali", "diwali", "vinayakar", "karthigai", "boghi"];
-            const parsedHolidays: NormalizedHoliday[] = [];
-            const seenKeys = new Set<string>();
-
-            for (let i = 1; i < blocks.length; i++) {
-              const block = blocks[i].split("END:VEVENT")[0];
-              const summaryMatch = block.match(/SUMMARY:(.*)/);
-              const dtstartMatch = block.match(/DTSTART(?:;VALUE=DATE)?:(\d{8})/);
-              const descMatch = block.match(/DESCRIPTION:(.*)/);
-
-              if (summaryMatch && dtstartMatch) {
-                const summary = summaryMatch[1].trim().replace(/\\,/g, ",").replace(/\\;/g, ";");
-                const rawDate = dtstartMatch[1];
-                const y = parseInt(rawDate.substring(0, 4), 10);
-
-                if (y === year) {
-                  const m = rawDate.substring(4, 6);
-                  const d = rawDate.substring(6, 8);
-                  const dateStr = `${y}-${m}-${d}`;
-                  const desc = descMatch ? descMatch[1].trim().replace(/\\n/g, " ").replace(/\\,/g, ",") : "";
-
-                  const key = `${dateStr}_${summary.toLowerCase().replace(/\W+/g, "")}`;
-                  if (!seenKeys.has(key)) {
-                    seenKeys.add(key);
-
-                    const descLower = desc.toLowerCase();
-                    const sumLower = summary.toLowerCase();
-                    const isPublic = descLower.includes("public holiday") || sumLower.includes("republic") || sumLower.includes("independence") || sumLower.includes("gandhi");
-                    const isTn = tnKeywords.some((k) => sumLower.includes(k) || descLower.includes(k));
-
-                    parsedHolidays.push({
-                      id: `gcal_${dateStr}_${summary.replace(/\W+/g, "_")}`,
-                      date: dateStr,
-                      name: summary,
-                      localName: summary,
-                      type: isTn ? "STATE_HOLIDAY" : isPublic ? "PUBLIC_HOLIDAY" : "FESTIVAL",
-                      country,
-                      state: isTn ? "TN" : "ALL",
-                      isHoliday: true,
-                      color: isTn ? "#f59e0b" : isPublic ? "#3b82f6" : "#ec4899",
-                      note: isTn ? "Tamil Nadu Regional Holiday / Festival" : isPublic ? "National Public Holiday" : "Observance / Festival",
-                    });
-                  }
-                }
-              }
-            }
-
-            if (parsedHolidays.length > 0) {
-              apiHolidays = parsedHolidays;
-            }
-          }
-        }
-      } catch (fallbackErr: any) {
-        console.error("[holidayService] Client fallback fetch failed:", fallbackErr);
-        fetchError = "Holiday data API unavailable. Showing cached data if available.";
-        fetchStatus = "failed";
-      }
+      console.warn("[holidayService] Primary server proxy fetch notice, utilizing local dataset:", primaryErr?.message || primaryErr);
+      fetchError = "Holiday data API notice. Showing cached/built-in dataset.";
+      fetchStatus = "offline_cache";
     }
 
     const fetchedAt = new Date().toISOString();
