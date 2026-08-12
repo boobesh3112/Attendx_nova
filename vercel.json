@@ -5,7 +5,11 @@
   "framework": "vite",
   "rewrites": [
     {
-      "source": "/((?!live2d-models/|assets/|.*\\.\\w+$).*)",
+      "source": "/api/(.*)",
+      "destination": "/api"
+    },
+    {
+      "source": "/((?!api/|live2d-models/|assets/|.*\\.\\w+$).*)",
       "destination": "/index.html"
     }
   ],
