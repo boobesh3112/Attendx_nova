@@ -51,7 +51,7 @@ export function SpotlightCursor() {
   return (
     <div
       ref={ref}
-      className="fixed top-0 left-0 pointer-events-none z-[9999]"
+      className="fixed top-0 left-0 pointer-events-none z-[1]"
       style={{
         width: 400,
         height: 400,
