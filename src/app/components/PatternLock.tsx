@@ -215,7 +215,8 @@ export function PatternLock({
           onTouchStart={onStart}
           onTouchMove={onMove}
           onTouchEnd={onEnd}
-          style={{ cursor: "none", touchAction: "none" }}
+          data-cursor="crosshair"
+          style={{ cursor: drawing ? "crosshair" : "pointer", touchAction: "none" }}
         >
           {/* Connecting lines between selected dots */}
           {pts.map((p, i) => {
@@ -245,6 +246,16 @@ export function PatternLock({
               strokeOpacity={0.4}
               strokeDasharray="4 4"
             />
+          )}
+
+          {/* Live specified drawing cursor reticle on PatternLock */}
+          {drawing && cursor && (
+            <g transform={`translate(${cursor.x}, ${cursor.y})`} className="pointer-events-none">
+              <circle r={14} fill="rgba(167, 139, 250, 0.15)" stroke={lineColor} strokeWidth={1.5} />
+              <circle r={3} fill={lineColor} />
+              <line x1={-9} y1={0} x2={9} y2={0} stroke={lineColor} strokeWidth={1.5} />
+              <line x1={0} y1={-9} x2={0} y2={9} stroke={lineColor} strokeWidth={1.5} />
+            </g>
           )}
 
           {/* Dots */}
