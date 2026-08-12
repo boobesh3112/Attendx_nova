@@ -7,6 +7,7 @@ import {
   Phone, GraduationCap, BookOpen, Scan, Zap, Copy, ExternalLink,
   Sparkles, Timer, HelpCircle, Star, Pin, Heart, Bell, BellOff, Fingerprint, Share2, HardDrive, ShieldCheck, Key, ChevronRight, Info, Palette, Database, Layers,
   History, Monitor, Tablet, Trash2, AlarmClock, RefreshCw, Pencil, Check, Plus, ChevronDown, Smartphone as SmartphoneIcon, Activity, Vibrate as VibrateIcon, MousePointer,
+  Volume1, Sliders, MessageSquare, Radio, Play, Mic, Award, RotateCcw, SunMedium,
 } from "lucide-react";
 import { AnimatedIcon } from "../components/AnimatedIcon";
 import { toast } from "sonner";
@@ -14,7 +15,7 @@ import { useNavigate } from "react-router";
 import { storage } from "../utils/storage";
 import { sounds } from "../utils/sounds";
 import { haptics } from "../utils/haptics";
-import { tts } from "../utils/tts";
+import { tts, PRESET_VOICE_PROFILES, type VoiceGender, type GreetingStyle, type AlertCategories } from "../utils/tts";
 import { faceAuth } from "../utils/faceAuth";
 import { themeSystem, type ThemeMode } from "../utils/themeSystem";
 import { isDynamicModeEnabled, setDynamicModeEnabled } from "../utils/dynamicTheme";
@@ -73,12 +74,27 @@ import {
 import { useLoginHistory, loginHistory, sessionDuration } from "../utils/loginHistory";
 import {
   useShakeSettings,
+  shakeDetector,
   ACTION_LABELS,
   ACTION_EMOJIS,
+  ACTION_DESCRIPTIONS,
   requestMotionPermission,
+  loadShakeHistory,
+  clearShakeHistory,
   type ShakeAction,
   type ShakeSensitivity,
+  type ShakeAxis,
+  type ShakeSound,
+  type ShakeLogEntry,
 } from "../utils/shakeGestures";
+import {
+  haptics,
+  useHapticSettings,
+  HAPTIC_PATTERNS,
+  type HapticPreset,
+  type HapticSettings,
+  type HapticCategorySettings,
+} from "../utils/haptics";
 import { activityLog } from "../utils/activityLog";
 
 // Safe localStorage helpers
@@ -298,6 +314,8 @@ export function Profile() {
       {showModal === "endSemester" && <EndSemesterModal onClose={() => setShowModal(null)} />}
       {showModal === "editTimetable" && <EditTimetableModal onClose={() => setShowModal(null)} />}
       {showModal === "ttsSettings" && <TTSSettingsModal onClose={() => setShowModal(null)} />}
+      {showModal === "vibrationController" && <VibrationControllerModal onClose={() => setShowModal(null)} />}
+      {showModal === "shakeCalibrator" && <ShakeCalibratorModal onClose={() => setShowModal(null)} />}
     </AnimatePresence>
   );
 
@@ -653,7 +671,33 @@ export function Profile() {
                 />
               </div>
 
-              <ToggleCard icon={Vibrate} title="Haptic Feedback" description="Enable vibration feedback" enabled={hapticsEnabled} onToggle={handleHapticsToggle} />
+              {/* Enhanced Haptic & Vibration Controller */}
+              <div className="glass-strong rounded-2xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 rounded-xl bg-purple-500/20 text-purple-300">
+                      <Vibrate size={20} />
+                    </div>
+                    <div>
+                      <p className="text-white font-medium">Haptic Feedback & Vibration</p>
+                      <p className="text-white/50 text-xs">Tactile response for buttons & gestures</p>
+                    </div>
+                  </div>
+                  <motion.button whileTap={{ scale: 0.95 }} onClick={handleHapticsToggle}
+                    className={`w-14 h-8 rounded-full transition-colors duration-300 relative ${hapticsEnabled ? "bg-purple-500" : "bg-white/20"}`}>
+                    <motion.div animate={{ x: hapticsEnabled ? 26 : 2 }} transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                      className="absolute top-1 w-6 h-6 bg-white rounded-full shadow-md" />
+                  </motion.button>
+                </div>
+                {hapticsEnabled && (
+                  <motion.button initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+                    whileTap={{ scale: 0.98 }} onClick={() => setShowModal("vibrationController")}
+                    className="w-full mt-2 py-2.5 bg-purple-600/30 hover:bg-purple-600/50 border border-purple-500/40 rounded-xl text-white text-xs font-semibold transition-all flex items-center justify-center gap-2">
+                    <Sliders size={14} />
+                    Open Vibration & Haptics Controller
+                  </motion.button>
+                )}
+              </div>
               {/* Voice */}
               <div className="glass-strong rounded-2xl p-4">
                 <div className="flex items-center justify-between mb-3">
@@ -681,7 +725,10 @@ export function Profile() {
                 )}
               </div>
               {/* Shake Gestures */}
-              <ShakeGesturesSection />
+              <ShakeGesturesSection
+                onOpenCalibrator={() => setShowModal("shakeCalibrator")}
+                onOpenVibrationController={() => setShowModal("vibrationController")}
+              />
             </SubPageWrapper>
           )}
 
@@ -718,9 +765,36 @@ export function Profile() {
                   </motion.button>
                 ) : <span className="text-white/30 text-xs">{getPermissionState() === "denied" ? "Blocked" : "Unavailable"}</span>}
               </div>
+              <div className="glass rounded-2xl p-4 border border-white/8 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 rounded-xl bg-purple-500/20 text-purple-300">
+                      <Volume2 size={20} />
+                    </div>
+                    <div>
+                      <p className="text-white font-medium">Voice Alerts & Audio Suite</p>
+                      <p className="text-white/50 text-xs">Spoken reminders & greetings</p>
+                    </div>
+                  </div>
+                  <motion.button whileTap={{ scale: 0.95 }} onClick={handleTTSToggle}
+                    className={`w-14 h-8 rounded-full transition-colors duration-300 relative ${ttsEnabled ? "bg-purple-500" : "bg-white/20"}`}>
+                    <motion.div animate={{ x: ttsEnabled ? 26 : 2 }} transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                      className="absolute top-1 w-6 h-6 bg-white rounded-full shadow-md" />
+                  </motion.button>
+                </div>
+                {ttsEnabled && (
+                  <motion.button initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+                    whileTap={{ scale: 0.98 }} onClick={() => setShowModal("ttsSettings")}
+                    className="w-full mt-2 py-2.5 bg-purple-600/30 hover:bg-purple-600/50 border border-purple-500/40 rounded-xl text-white text-xs font-semibold transition-all flex items-center justify-center gap-2">
+                    <Sliders size={14} />
+                    Configure Voices, Volume & Greetings
+                  </motion.button>
+                )}
+              </div>
+
               <div className="glass rounded-2xl p-4 border border-white/8">
                 <p className="text-white/40 text-xs leading-relaxed">
-                  Attendance alerts, class reminders, and low attendance warnings will be delivered as push notifications when enabled.
+                  Attendance alerts, class reminders, and low attendance warnings will be delivered as push notifications and spoken alerts when enabled.
                 </p>
               </div>
             </SubPageWrapper>
@@ -2607,55 +2681,536 @@ function EditTimetableModal({ onClose }: { onClose: () => void }) {
 // ─── TTS Settings Modal ──────────────────────────────────────────────────────
 
 function TTSSettingsModal({ onClose }: { onClose: () => void }) {
+  const [activeTab, setActiveTab] = useState<'voice' | 'greetings' | 'categories' | 'playground'>('voice');
+
+  // TTS Settings State
   const [volume, setVolume] = useState(tts.getVolumeValue() * 100);
   const [rate, setRate] = useState(tts.getRateValue());
-  const [voiceType, setVoiceType] = useState<'male' | 'female'>(tts.getVoiceTypeValue());
+  const [pitch, setPitch] = useState(tts.getPitchValue());
+  const [gender, setGender] = useState<VoiceGender>(tts.getVoiceGender());
+  const [selectedURI, setSelectedURI] = useState<string>(tts.getVoiceURI());
+  const [greetingStyle, setGreetingStyle] = useState<GreetingStyle>(tts.getGreetingStyle());
+  const [autoGreeting, setAutoGreeting] = useState<boolean>(tts.isAutoGreetingEnabled());
+  const [chimeEnabled, setChimeEnabled] = useState<boolean>(tts.isChimeEnabled());
+  const [categories, setCategories] = useState<AlertCategories>(tts.getAlertCategories());
+  const [systemVoices, setSystemVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [customText, setCustomText] = useState("Hello! Welcome to AttendX smart voice alert system.");
+
+  useEffect(() => {
+    const loadVoices = () => {
+      const list = tts.getAvailableVoices();
+      setSystemVoices(list);
+    };
+    loadVoices();
+    if (typeof window !== "undefined" && window.speechSynthesis) {
+      window.speechSynthesis.onvoiceschanged = loadVoices;
+    }
+  }, []);
+
+  const handleToggleCategory = (cat: keyof AlertCategories) => {
+    const nextVal = !categories[cat];
+    const updated = { ...categories, [cat]: nextVal };
+    setCategories(updated);
+    tts.setCategoryEnabled(cat, nextVal);
+    haptics.light();
+  };
+
+  const handleSaveSettings = () => {
+    tts.setVolume(volume / 100);
+    tts.setRate(rate);
+    tts.setPitch(pitch);
+    tts.setVoiceGender(gender);
+    tts.setVoiceURI(selectedURI);
+    tts.setGreetingStyle(greetingStyle);
+    tts.setAutoGreeting(autoGreeting);
+    tts.setChimeEnabled(chimeEnabled);
+    toast.success("Voice alert settings saved!");
+    haptics.success();
+    sounds.playSuccess();
+    onClose();
+  };
+
+  const getUserName = () => {
+    try {
+      const raw = localStorage.getItem("user");
+      if (raw) return JSON.parse(raw).name || "Class Rep";
+    } catch {}
+    return "Class Rep";
+  };
 
   return (
-    <ModalWrapper onClose={onClose} title="Voice Alert Settings">
-      <div className="space-y-6">
-        <div>
-          <div className="flex items-center justify-between mb-3">
-            <label className="text-white/70 text-sm font-medium">Volume</label>
-            <span className="text-white font-bold">{Math.round(volume)}%</span>
-          </div>
-          <input type="range" min="0" max="100" value={volume}
-            onChange={(e) => { setVolume(Number(e.target.value)); tts.setVolume(Number(e.target.value) / 100); }}
-            className="w-full h-2 bg-white/10 rounded-full appearance-none cursor-pointer"
-            style={{ background: `linear-gradient(to right, rgb(139,92,246) 0%, rgb(139,92,246) ${volume}%, rgba(255,255,255,0.1) ${volume}%, rgba(255,255,255,0.1) 100%)` }} />
+    <ModalWrapper onClose={onClose} title="Voice Alert & Sound Suite">
+      <div className="space-y-5">
+        {/* Navigation Tabs */}
+        <div className="grid grid-cols-4 gap-1 p-1 bg-white/5 rounded-xl border border-white/10 text-xs font-medium">
+          <button
+            onClick={() => { setActiveTab('voice'); haptics.light(); }}
+            className={`py-2 px-1 rounded-lg text-center transition-all flex flex-col sm:flex-row items-center justify-center gap-1 ${
+              activeTab === 'voice' ? 'bg-purple-600 text-white shadow' : 'text-white/60 hover:text-white'
+            }`}
+          >
+            <Volume2 size={14} />
+            <span>Voice</span>
+          </button>
+          <button
+            onClick={() => { setActiveTab('greetings'); haptics.light(); }}
+            className={`py-2 px-1 rounded-lg text-center transition-all flex flex-col sm:flex-row items-center justify-center gap-1 ${
+              activeTab === 'greetings' ? 'bg-purple-600 text-white shadow' : 'text-white/60 hover:text-white'
+            }`}
+          >
+            <MessageSquare size={14} />
+            <span>Greetings</span>
+          </button>
+          <button
+            onClick={() => { setActiveTab('categories'); haptics.light(); }}
+            className={`py-2 px-1 rounded-lg text-center transition-all flex flex-col sm:flex-row items-center justify-center gap-1 ${
+              activeTab === 'categories' ? 'bg-purple-600 text-white shadow' : 'text-white/60 hover:text-white'
+            }`}
+          >
+            <Sliders size={14} />
+            <span>Alerts</span>
+          </button>
+          <button
+            onClick={() => { setActiveTab('playground'); haptics.light(); }}
+            className={`py-2 px-1 rounded-lg text-center transition-all flex flex-col sm:flex-row items-center justify-center gap-1 ${
+              activeTab === 'playground' ? 'bg-purple-600 text-white shadow' : 'text-white/60 hover:text-white'
+            }`}
+          >
+            <Play size={14} />
+            <span>Test</span>
+          </button>
         </div>
-        <div>
-          <div className="flex items-center justify-between mb-3">
-            <label className="text-white/70 text-sm font-medium">Speech Speed</label>
-            <span className="text-white font-bold">{rate.toFixed(1)}x</span>
+
+        {/* TAB 1: VOICE SELECTION & AUDIO CONTROLS */}
+        {activeTab === 'voice' && (
+          <div className="space-y-5 animate-in fade-in duration-200">
+            {/* Volume Control */}
+            <div className="glass p-4 rounded-2xl border border-white/10 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => {
+                      const nextVol = volume > 0 ? 0 : 80;
+                      setVolume(nextVol);
+                      tts.setVolume(nextVol / 100);
+                      haptics.light();
+                    }}
+                    className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-purple-300 transition-colors"
+                  >
+                    {volume === 0 ? <VolumeX size={18} /> : volume < 50 ? <Volume1 size={18} /> : <Volume2 size={18} />}
+                  </button>
+                  <div>
+                    <p className="text-white text-sm font-medium">Alert Volume</p>
+                    <p className="text-white/50 text-xs">Adjust announcement loudness</p>
+                  </div>
+                </div>
+                <span className="text-purple-300 font-bold text-base">{Math.round(volume)}%</span>
+              </div>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                value={volume}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  setVolume(val);
+                  tts.setVolume(val / 100);
+                }}
+                className="w-full h-2 bg-white/10 rounded-full appearance-none cursor-pointer"
+                style={{ background: `linear-gradient(to right, rgb(168,85,247) 0%, rgb(168,85,247) ${volume}%, rgba(255,255,255,0.1) ${volume}%, rgba(255,255,255,0.1) 100%)` }}
+              />
+            </div>
+
+            {/* Speed & Pitch Controls */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="glass p-3.5 rounded-2xl border border-white/10 space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-white/80 text-xs font-medium">Speed (Rate)</label>
+                  <span className="text-purple-300 font-semibold text-xs">{rate.toFixed(1)}x</span>
+                </div>
+                <input
+                  type="range"
+                  min="0.5"
+                  max="2.0"
+                  step="0.1"
+                  value={rate}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    setRate(val);
+                    tts.setRate(val);
+                  }}
+                  className="w-full h-1.5 bg-white/10 rounded-full appearance-none cursor-pointer"
+                />
+                <div className="flex justify-between text-[10px] text-white/40"><span>0.5x Slow</span><span>2.0x Fast</span></div>
+              </div>
+
+              <div className="glass p-3.5 rounded-2xl border border-white/10 space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-white/80 text-xs font-medium">Pitch Tone</label>
+                  <span className="text-purple-300 font-semibold text-xs">{pitch.toFixed(1)}x</span>
+                </div>
+                <input
+                  type="range"
+                  min="0.5"
+                  max="1.5"
+                  step="0.1"
+                  value={pitch}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    setPitch(val);
+                    tts.setPitch(val);
+                  }}
+                  className="w-full h-1.5 bg-white/10 rounded-full appearance-none cursor-pointer"
+                />
+                <div className="flex justify-between text-[10px] text-white/40"><span>Deep</span><span>High</span></div>
+              </div>
+            </div>
+
+            {/* Audio Chime Toggle */}
+            <div className="glass p-3.5 rounded-2xl border border-white/10 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-xl bg-purple-500/20 text-purple-300">
+                  <Radio size={18} />
+                </div>
+                <div>
+                  <p className="text-white text-sm font-medium">Chime Before Alert</p>
+                  <p className="text-white/50 text-xs">Play soft audio cue before speech</p>
+                </div>
+              </div>
+              <button
+                onClick={() => {
+                  const nextVal = !chimeEnabled;
+                  setChimeEnabled(nextVal);
+                  tts.setChimeEnabled(nextVal);
+                  haptics.light();
+                }}
+                className={`w-12 h-7 rounded-full transition-colors relative ${chimeEnabled ? 'bg-purple-600' : 'bg-white/20'}`}
+              >
+                <div className={`absolute top-1 w-5 h-5 rounded-full bg-white transition-transform ${chimeEnabled ? 'left-6' : 'left-1'}`} />
+              </button>
+            </div>
+
+            {/* Voice Persona Presets */}
+            <div>
+              <label className="text-white/80 text-xs font-medium mb-2.5 block flex items-center justify-between">
+                <span>Preset Voice Profiles</span>
+                <span className="text-purple-300 text-[11px]">5 Custom Voices</span>
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {PRESET_VOICE_PROFILES.map((prof) => {
+                  const isActive = gender === prof.gender && pitch === prof.pitch && rate === prof.rate;
+                  return (
+                    <button
+                      key={prof.id}
+                      onClick={() => {
+                        tts.applyProfile(prof.id);
+                        setGender(prof.gender);
+                        setPitch(prof.pitch);
+                        setRate(prof.rate);
+                        haptics.light();
+                        tts.speak(`I am ${prof.name}, your voice assistant.`, { force: true });
+                      }}
+                      className={`p-3 rounded-xl border text-left transition-all relative overflow-hidden ${
+                        isActive
+                          ? 'bg-purple-600/30 border-purple-500/60 shadow-lg'
+                          : 'bg-white/5 border-white/10 hover:bg-white/10 text-white/80'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-white font-semibold text-sm">{prof.name}</span>
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-500/30 text-purple-200 border border-purple-400/30 capitalize">
+                            {prof.gender}
+                          </span>
+                        </div>
+                        <span className="text-[10px] font-medium text-amber-300/90">{prof.badge}</span>
+                      </div>
+                      <p className="text-white/60 text-xs leading-snug">{prof.description}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Browser System Voice Selector */}
+            {systemVoices.length > 0 && (
+              <div>
+                <label className="text-white/80 text-xs font-medium mb-2 block">System Speech Voice</label>
+                <select
+                  value={selectedURI}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setSelectedURI(val);
+                    tts.setVoiceURI(val);
+                    haptics.light();
+                  }}
+                  className="w-full py-2.5 px-3 rounded-xl bg-slate-900/90 border border-white/15 text-white text-xs focus:outline-none focus:border-purple-400 cursor-pointer"
+                >
+                  <option value="">Default Auto-Detected English Voice</option>
+                  {systemVoices.map((v, idx) => (
+                    <option key={`${v.voiceURI}-${idx}`} value={v.voiceURI}>
+                      {v.name} ({v.lang})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
-          <input type="range" min="0.5" max="2" step="0.1" value={rate}
-            onChange={(e) => { setRate(Number(e.target.value)); tts.setRate(Number(e.target.value)); }}
-            className="w-full h-2 bg-white/10 rounded-full appearance-none cursor-pointer"
-            style={{ background: `linear-gradient(to right, rgb(139,92,246) 0%, rgb(139,92,246) ${((rate - 0.5) / 1.5) * 100}%, rgba(255,255,255,0.1) ${((rate - 0.5) / 1.5) * 100}%, rgba(255,255,255,0.1) 100%)` }} />
-          <div className="flex justify-between text-xs text-white/40 mt-1"><span>Slower</span><span>Faster</span></div>
-        </div>
-        <div>
-          <label className="text-white/70 text-sm font-medium mb-3 block">Voice Type</label>
-          <div className="grid grid-cols-2 gap-3">
-            {(["female", "male"] as const).map(type => (
-              <motion.button key={type} whileTap={{ scale: 0.97 }} onClick={() => { setVoiceType(type); tts.setVoiceType(type); }}
-                className={`py-3 rounded-xl font-medium transition-all capitalize ${voiceType === type ? "bg-purple-600 text-white shadow-lg" : "glass text-white/70 hover:bg-white/10"}`}>
-                {type}
-              </motion.button>
-            ))}
+        )}
+
+        {/* TAB 2: GREETINGS & MORNING BRIEFINGS */}
+        {activeTab === 'greetings' && (
+          <div className="space-y-5 animate-in fade-in duration-200">
+            {/* Auto Greeting Toggle */}
+            <div className="glass p-4 rounded-2xl border border-white/10 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-amber-500/20 text-amber-300">
+                  <SunMedium size={20} />
+                </div>
+                <div>
+                  <p className="text-white text-sm font-medium">Daily Smart Greetings</p>
+                  <p className="text-white/50 text-xs">Announce time-aware welcome on launch</p>
+                </div>
+              </div>
+              <button
+                onClick={() => {
+                  const nextVal = !autoGreeting;
+                  setAutoGreeting(nextVal);
+                  tts.setAutoGreeting(nextVal);
+                  haptics.light();
+                }}
+                className={`w-12 h-7 rounded-full transition-colors relative ${autoGreeting ? 'bg-amber-500' : 'bg-white/20'}`}
+              >
+                <div className={`absolute top-1 w-5 h-5 rounded-full bg-white transition-transform ${autoGreeting ? 'left-6' : 'left-1'}`} />
+              </button>
+            </div>
+
+            {/* Greeting Style Selection */}
+            <div>
+              <label className="text-white/80 text-xs font-medium mb-2.5 block">Greeting Persona Style</label>
+              <div className="grid grid-cols-2 gap-2.5">
+                {(
+                  [
+                    { id: 'friendly', name: 'Friendly', emoji: '🌸', desc: 'Warm & encouraging tone' },
+                    { id: 'formal', name: 'Formal', emoji: '💼', desc: 'Professional academic report' },
+                    { id: 'energetic', name: 'Energetic', emoji: '⚡', desc: 'High energy & motivational' },
+                    { id: 'academic', name: 'Academic', emoji: '📚', desc: 'Concise class-rep focus' },
+                  ] as const
+                ).map((style) => {
+                  const isSel = greetingStyle === style.id;
+                  return (
+                    <button
+                      key={style.id}
+                      onClick={() => {
+                        setGreetingStyle(style.id);
+                        tts.setGreetingStyle(style.id);
+                        haptics.light();
+                      }}
+                      className={`p-3 rounded-xl border text-left transition-all ${
+                        isSel
+                          ? 'bg-purple-600/30 border-purple-500 text-white shadow-lg'
+                          : 'bg-white/5 border-white/10 text-white/70 hover:bg-white/10'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 mb-1">
+                        <span>{style.emoji}</span>
+                        <span className="font-semibold text-sm text-white">{style.name}</span>
+                      </div>
+                      <p className="text-white/60 text-[11px]">{style.desc}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Live Greeting Preview Card */}
+            <div className="glass p-4 rounded-2xl border border-purple-500/30 bg-purple-950/20 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-purple-300 text-xs font-semibold uppercase tracking-wider">Live Preview</span>
+                <span className="text-white/40 text-[10px]">Time-Aware Context</span>
+              </div>
+              <p className="text-white/90 text-sm italic font-serif leading-relaxed">
+                "{tts.getGreetingText(getUserName())}"
+              </p>
+              <button
+                onClick={() => {
+                  tts.speakGreeting(getUserName());
+                  haptics.light();
+                }}
+                className="w-full py-2.5 bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold rounded-xl transition-all flex items-center justify-center gap-2 shadow"
+              >
+                <Play size={14} />
+                Speak Current Greeting
+              </button>
+            </div>
           </div>
-        </div>
-        <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
-          onClick={() => { tts.speak("This is a test of the voice alert system."); haptics.light(); }}
-          className="w-full py-3 glass rounded-xl text-white font-medium hover:bg-white/20 transition-all flex items-center justify-center gap-2">
-          <AnimatedIcon icon={Volume2} size={18} anim="signal" />
-          Test Voice
-        </motion.button>
-        <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
-          onClick={() => { toast.success("Voice settings saved!"); haptics.success(); sounds.playSuccess(); onClose(); }}
-          className="w-full py-4 bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-xl font-semibold shadow-lg shadow-purple-500/30">
-          Save Settings
+        )}
+
+        {/* TAB 3: ALERT CATEGORIES */}
+        {activeTab === 'categories' && (
+          <div className="space-y-3 animate-in fade-in duration-200">
+            <p className="text-white/60 text-xs mb-2">Enable or disable voice alert notifications for specific app activities:</p>
+
+            {(
+              [
+                { id: 'classes' as const, label: 'Class & Schedule Alerts', desc: 'Class start, conclusion & upcoming class reminders', icon: BookOpen },
+                { id: 'attendance' as const, label: 'Attendance & Low Warnings', desc: 'Attendance pending & low attendance student warnings', icon: CheckCircle },
+                { id: 'breaks' as const, label: 'Break & Lunch Timers', desc: 'Break started & break conclusion announcements', icon: Clock },
+                { id: 'greetings' as const, label: 'Greetings & Wrap-ups', desc: 'Morning welcome & end of college day announcements', icon: SunMedium },
+                { id: 'streaks' as const, label: 'Streaks & Milestones', desc: 'Attendance streak celebrations & badge notifications', icon: Award },
+                { id: 'system' as const, label: 'System & Sync Notices', desc: 'Backup completion, holiday alerts & system notifications', icon: Zap },
+              ] as const
+            ).map((item) => {
+              const enabled = categories[item.id];
+              const ItemIcon = item.icon;
+              return (
+                <div
+                  key={item.id}
+                  onClick={() => handleToggleCategory(item.id)}
+                  className="glass p-3.5 rounded-2xl border border-white/10 flex items-center justify-between cursor-pointer hover:bg-white/10 transition-colors"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className={`p-2.5 rounded-xl ${enabled ? 'bg-purple-500/20 text-purple-300' : 'bg-white/5 text-white/40'}`}>
+                      <ItemIcon size={18} />
+                    </div>
+                    <div>
+                      <p className="text-white text-sm font-medium">{item.label}</p>
+                      <p className="text-white/50 text-xs">{item.desc}</p>
+                    </div>
+                  </div>
+                  <div className={`w-11 h-6 rounded-full transition-colors relative ${enabled ? 'bg-purple-600' : 'bg-white/20'}`}>
+                    <div className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-transform ${enabled ? 'left-5.5' : 'left-0.5'}`} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* TAB 4: INTERACTIVE VOICE PLAYGROUND */}
+        {activeTab === 'playground' && (
+          <div className="space-y-4 animate-in fade-in duration-200">
+            {/* Custom Input Playground */}
+            <div className="glass p-4 rounded-2xl border border-white/10 space-y-3">
+              <label className="text-white/80 text-xs font-medium block">Custom Voice Command Playground</label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={customText}
+                  onChange={(e) => setCustomText(e.target.value)}
+                  placeholder="Type any message to speak..."
+                  className="flex-1 px-3 py-2 bg-black/40 border border-white/15 rounded-xl text-white text-xs focus:outline-none focus:border-purple-400"
+                />
+                <button
+                  onClick={() => {
+                    tts.speak(customText, { force: true });
+                    haptics.light();
+                  }}
+                  className="px-4 py-2 bg-gradient-to-r from-purple-600 to-pink-600 text-white font-semibold text-xs rounded-xl shadow hover:opacity-90 transition-all flex items-center gap-1.5"
+                >
+                  <Play size={14} />
+                  Speak
+                </button>
+              </div>
+            </div>
+
+            {/* Preset Command Suite */}
+            <div>
+              <label className="text-white/80 text-xs font-medium mb-2 block">Quick Alert Test Commands</label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => { tts.speakGreeting(getUserName()); haptics.light(); }}
+                  className="p-3 glass rounded-xl text-left border border-white/10 hover:bg-white/15 transition-all text-xs text-white"
+                >
+                  <div className="text-amber-300 font-semibold mb-0.5 flex items-center gap-1">
+                    <SunMedium size={13} /> Morning Greeting
+                  </div>
+                  <div className="text-white/50 text-[10px]">Time-aware welcome</div>
+                </button>
+
+                <button
+                  onClick={() => { tts.classStarted("Data Structures", "Prof. Sharma", "Room 401"); haptics.light(); }}
+                  className="p-3 glass rounded-xl text-left border border-white/10 hover:bg-white/15 transition-all text-xs text-white"
+                >
+                  <div className="text-purple-300 font-semibold mb-0.5 flex items-center gap-1">
+                    <BookOpen size={13} /> Class Start
+                  </div>
+                  <div className="text-white/50 text-[10px]">Data Structures in 401</div>
+                </button>
+
+                <button
+                  onClick={() => { tts.breakStarted(); haptics.light(); }}
+                  className="p-3 glass rounded-xl text-left border border-white/10 hover:bg-white/15 transition-all text-xs text-white"
+                >
+                  <div className="text-emerald-300 font-semibold mb-0.5 flex items-center gap-1">
+                    <Clock size={13} /> Break Time
+                  </div>
+                  <div className="text-white/50 text-[10px]">Break started notice</div>
+                </button>
+
+                <button
+                  onClick={() => { tts.attendancePending("Period 2"); haptics.light(); }}
+                  className="p-3 glass rounded-xl text-left border border-white/10 hover:bg-white/15 transition-all text-xs text-white"
+                >
+                  <div className="text-blue-300 font-semibold mb-0.5 flex items-center gap-1">
+                    <CheckCircle size={13} /> Attendance Alert
+                  </div>
+                  <div className="text-white/50 text-[10px]">Mark attendance pending</div>
+                </button>
+
+                <button
+                  onClick={() => { tts.lowAttendanceWarning("Rahul Verma", 68); haptics.light(); }}
+                  className="p-3 glass rounded-xl text-left border border-white/10 hover:bg-white/15 transition-all text-xs text-white"
+                >
+                  <div className="text-rose-300 font-semibold mb-0.5 flex items-center gap-1">
+                    <AlertTriangle size={13} /> Low Attendance
+                  </div>
+                  <div className="text-white/50 text-[10px]">Rahul Verma (68%)</div>
+                </button>
+
+                <button
+                  onClick={() => { tts.streakMilestone(7); haptics.light(); }}
+                  className="p-3 glass rounded-xl text-left border border-white/10 hover:bg-white/15 transition-all text-xs text-white"
+                >
+                  <div className="text-amber-400 font-semibold mb-0.5 flex items-center gap-1">
+                    <Award size={13} /> 7-Day Streak
+                  </div>
+                  <div className="text-white/50 text-[10px]">Milestone celebration</div>
+                </button>
+
+                <button
+                  onClick={() => { tts.backupCompleted(); haptics.light(); }}
+                  className="p-3 glass rounded-xl text-left border border-white/10 hover:bg-white/15 transition-all text-xs text-white"
+                >
+                  <div className="text-cyan-300 font-semibold mb-0.5 flex items-center gap-1">
+                    <Zap size={13} /> Backup Complete
+                  </div>
+                  <div className="text-white/50 text-[10px]">System backup success</div>
+                </button>
+
+                <button
+                  onClick={() => { tts.collegeEnded(); haptics.light(); }}
+                  className="p-3 glass rounded-xl text-left border border-white/10 hover:bg-white/15 transition-all text-xs text-white"
+                >
+                  <div className="text-pink-300 font-semibold mb-0.5 flex items-center gap-1">
+                    <Moon size={13} /> College Ended
+                  </div>
+                  <div className="text-white/50 text-[10px]">Evening wrap-up message</div>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Global Save Button */}
+        <motion.button
+          whileHover={{ scale: 1.01 }}
+          whileTap={{ scale: 0.98 }}
+          onClick={handleSaveSettings}
+          className="w-full py-3.5 bg-gradient-to-r from-purple-600 via-pink-600 to-purple-600 text-white rounded-xl font-semibold shadow-lg shadow-purple-500/25 flex items-center justify-center gap-2"
+        >
+          <Check size={18} />
+          Save & Apply Settings
         </motion.button>
       </div>
     </ModalWrapper>
@@ -3328,29 +3883,543 @@ function BackupHistorySection() {
   );
 }
 
-// ─── Shake Gestures Section ───────────────────────────────────────────────────
+// ─── Vibration Controller Modal ─────────────────────────────────────────────
 
-function ShakeGesturesSection() {
+function VibrationControllerModal({ onClose }: { onClose: () => void }) {
+  const { settings, update } = useHapticSettings();
+  const [activeTab, setActiveTab] = useState<'presets' | 'categories' | 'custom' | 'simulator'>('presets');
+  const [customInput, setCustomInput] = useState(settings.customPattern.join(", "));
+  const [lastPattern, setLastPattern] = useState<number[] | null>(null);
+  const [isRippling, setIsRippling] = useState(false);
+
+  useEffect(() => {
+    const handleVibrateEvent = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      setLastPattern(detail.pattern);
+      setIsRippling(true);
+      setTimeout(() => setIsRippling(false), 800);
+    };
+    window.addEventListener("haptic-vibrated", handleVibrateEvent as EventListener);
+    return () => window.removeEventListener("haptic-vibrated", handleVibrateEvent as EventListener);
+  }, []);
+
+  const handleSaveCustom = () => {
+    try {
+      const parsed = customInput
+        .split(",")
+        .map((s) => parseInt(s.trim()))
+        .filter((n) => !isNaN(n) && n > 0);
+      if (parsed.length === 0) {
+        toast.error("Enter a valid array e.g., 50, 20, 80");
+        return;
+      }
+      update({ customPattern: parsed });
+      haptics.custom(parsed, "ui");
+      toast.success("Custom vibration pattern saved!");
+      haptics.success();
+    } catch {
+      toast.error("Invalid numbers format.");
+    }
+  };
+
+  const intensityPercent = Math.round(settings.intensity * 100);
+
+  return (
+    <Modal onClose={onClose} title="Vibration & Haptic Controller">
+      <div className="space-y-5">
+        {/* Master Haptic Switch & Ripple Visualizer */}
+        <div className={`glass p-4 rounded-2xl border transition-all relative overflow-hidden ${
+          isRippling ? "border-purple-400 bg-purple-900/30 shadow-lg shadow-purple-500/20" : "border-white/10"
+        }`}>
+          {isRippling && (
+            <motion.div
+              initial={{ scale: 0.5, opacity: 0.8 }}
+              animate={{ scale: 2.2, opacity: 0 }}
+              transition={{ duration: 0.6, ease: "easeOut" }}
+              className="absolute inset-0 m-auto w-32 h-32 rounded-full border-2 border-purple-400/60 pointer-events-none"
+            />
+          )}
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-purple-500/20 text-purple-300">
+                <VibrateIcon size={22} className={isRippling ? "animate-bounce text-purple-200" : ""} />
+              </div>
+              <div>
+                <p className="text-white font-medium text-sm">Haptic Feedback Engine</p>
+                <p className="text-white/50 text-xs">
+                  {settings.enabled ? `Active • ${intensityPercent}% Intensity` : "Vibration Disabled"}
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => {
+                const nextVal = !settings.enabled;
+                update({ enabled: nextVal });
+                if (nextVal) haptics.medium();
+              }}
+              className={`w-14 h-8 rounded-full transition-colors relative ${settings.enabled ? "bg-purple-600" : "bg-white/20"}`}
+            >
+              <div className={`absolute top-1 w-6 h-6 rounded-full bg-white transition-transform ${settings.enabled ? "left-7" : "left-1"}`} />
+            </button>
+          </div>
+
+          {/* Intensity Slider & Quick Presets */}
+          {settings.enabled && (
+            <div className="space-y-3 pt-2 border-t border-white/10 animate-in fade-in">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-white/70 font-medium">Vibration Intensity Strength</span>
+                <span className="text-purple-300 font-bold">{intensityPercent}%</span>
+              </div>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="5"
+                value={intensityPercent}
+                onChange={(e) => {
+                  const val = Number(e.target.value) / 100;
+                  update({ intensity: val });
+                }}
+                className="w-full h-2 bg-white/10 rounded-full appearance-none cursor-pointer"
+                style={{
+                  background: `linear-gradient(to right, rgb(168,85,247) 0%, rgb(168,85,247) ${intensityPercent}%, rgba(255,255,255,0.1) ${intensityPercent}%, rgba(255,255,255,0.1) 100%)`
+                }}
+              />
+              <div className="grid grid-cols-4 gap-1.5 pt-1">
+                {[
+                  { label: "Gentle", val: 0.3 },
+                  { label: "Normal", val: 0.7 },
+                  { label: "Intense", val: 1.0 },
+                  { label: "Boost", val: 1.2 },
+                ].map((p) => (
+                  <button
+                    key={p.label}
+                    onClick={() => {
+                      update({ intensity: p.val });
+                      haptics.preset("medium");
+                    }}
+                    className={`py-1.5 rounded-lg text-[11px] font-medium border transition-all ${
+                      Math.abs(settings.intensity - p.val) < 0.05
+                        ? "bg-purple-600 border-purple-400 text-white shadow"
+                        : "bg-white/5 border-white/10 text-white/60 hover:bg-white/10"
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Tab Navigation */}
+        <div className="grid grid-cols-4 gap-1 p-1 bg-white/5 rounded-xl border border-white/10 text-xs font-medium">
+          <button
+            onClick={() => { setActiveTab('presets'); haptics.light(); }}
+            className={`py-2 px-1 rounded-lg text-center transition-all flex flex-col sm:flex-row items-center justify-center gap-1 ${
+              activeTab === 'presets' ? 'bg-purple-600 text-white shadow' : 'text-white/60 hover:text-white'
+            }`}
+          >
+            <Sliders size={13} />
+            <span>Patterns</span>
+          </button>
+          <button
+            onClick={() => { setActiveTab('categories'); haptics.light(); }}
+            className={`py-2 px-1 rounded-lg text-center transition-all flex flex-col sm:flex-row items-center justify-center gap-1 ${
+              activeTab === 'categories' ? 'bg-purple-600 text-white shadow' : 'text-white/60 hover:text-white'
+            }`}
+          >
+            <Layers size={13} />
+            <span>Events</span>
+          </button>
+          <button
+            onClick={() => { setActiveTab('custom'); haptics.light(); }}
+            className={`py-2 px-1 rounded-lg text-center transition-all flex flex-col sm:flex-row items-center justify-center gap-1 ${
+              activeTab === 'custom' ? 'bg-purple-600 text-white shadow' : 'text-white/60 hover:text-white'
+            }`}
+          >
+            <Activity size={13} />
+            <span>Custom</span>
+          </button>
+          <button
+            onClick={() => { setActiveTab('simulator'); haptics.light(); }}
+            className={`py-2 px-1 rounded-lg text-center transition-all flex flex-col sm:flex-row items-center justify-center gap-1 ${
+              activeTab === 'simulator' ? 'bg-purple-600 text-white shadow' : 'text-white/60 hover:text-white'
+            }`}
+          >
+            <Play size={13} />
+            <span>Tester</span>
+          </button>
+        </div>
+
+        {/* TAB 1: PRESET PATTERN LIBRARY */}
+        {activeTab === 'presets' && (
+          <div className="space-y-3 animate-in fade-in duration-200">
+            <p className="text-white/60 text-xs">Tap any pattern to test vibration motors and visual wave feedback:</p>
+            <div className="grid grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1 custom-scrollbar">
+              {(Object.keys(HAPTIC_PATTERNS) as HapticPreset[]).map((key) => {
+                const item = HAPTIC_PATTERNS[key];
+                return (
+                  <button
+                    key={key}
+                    onClick={() => haptics.preset(key)}
+                    className="p-3 glass rounded-xl border border-white/10 hover:border-purple-500/50 hover:bg-purple-900/20 text-left transition-all group relative overflow-hidden"
+                  >
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-white font-semibold text-xs group-hover:text-purple-300 transition-colors">
+                        {item.label}
+                      </span>
+                      <Play size={12} className="text-white/40 group-hover:text-purple-300 group-hover:scale-110 transition-all" />
+                    </div>
+                    <p className="text-white/50 text-[10px] leading-tight mb-2">{item.desc}</p>
+                    <div className="flex gap-1 items-center">
+                      {item.pattern.map((ms, idx) => (
+                        <div
+                          key={idx}
+                          style={{ height: `${Math.min(18, Math.max(4, ms / 4))}px` }}
+                          className={`w-1.5 rounded-full ${idx % 2 === 0 ? 'bg-purple-400' : 'bg-white/20'}`}
+                        />
+                      ))}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: CATEGORY EVENT TOGGLES */}
+        {activeTab === 'categories' && (
+          <div className="space-y-2.5 animate-in fade-in duration-200">
+            <p className="text-white/60 text-xs mb-2">Enable or disable haptic vibration for specific app activities:</p>
+            {(
+              [
+                { key: 'ui' as const, label: 'UI Taps & Navigation', desc: 'Button presses, tab changes, toggle clicks' },
+                { key: 'success' as const, label: 'Success Confirmations', desc: 'Attendance marked, backup created, settings saved' },
+                { key: 'error' as const, label: 'Validation & Errors', desc: 'Incorrect passwords, missing fields, warnings' },
+                { key: 'gesture' as const, label: 'Gesture Swipes', desc: 'Card swipes, pull to refresh, list reorders' },
+                { key: 'shake' as const, label: 'Shake Gestures', desc: 'Vibration when device shake is detected' },
+                { key: 'timer' as const, label: 'Timers & Alerts', desc: 'Class break start/end countdown vibrations' },
+              ]
+            ).map((cat) => {
+              const enabled = settings.categories[cat.key];
+              return (
+                <div
+                  key={cat.key}
+                  onClick={() => {
+                    update({ categories: { ...settings.categories, [cat.key]: !enabled } });
+                    haptics.light();
+                  }}
+                  className="glass p-3 rounded-xl border border-white/10 flex items-center justify-between cursor-pointer hover:bg-white/10 transition-colors"
+                >
+                  <div>
+                    <p className="text-white text-xs font-medium">{cat.label}</p>
+                    <p className="text-white/50 text-[11px]">{cat.desc}</p>
+                  </div>
+                  <div className={`w-10 h-6 rounded-full transition-colors relative ${enabled ? 'bg-purple-600' : 'bg-white/20'}`}>
+                    <div className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-transform ${enabled ? 'left-4.5' : 'left-0.5'}`} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* TAB 3: CUSTOM PATTERN STUDIO */}
+        {activeTab === 'custom' && (
+          <div className="space-y-4 animate-in fade-in duration-200">
+            <div className="glass p-4 rounded-2xl border border-white/10 space-y-3">
+              <label className="text-white/80 text-xs font-medium block">Vibration Millisecond Pattern Array</label>
+              <p className="text-white/50 text-xs">Specify alternating [vibrate, pause, vibrate, pause...] timings in milliseconds:</p>
+              <input
+                type="text"
+                value={customInput}
+                onChange={(e) => setCustomInput(e.target.value)}
+                placeholder="e.g., 50, 30, 100, 30, 150"
+                className="w-full px-3 py-2.5 bg-black/40 border border-white/15 rounded-xl text-white font-mono text-xs focus:outline-none focus:border-purple-400"
+              />
+              <div className="flex gap-2">
+                <button
+                  onClick={() => {
+                    const parsed = customInput.split(",").map(s => parseInt(s.trim())).filter(n => !isNaN(n));
+                    if (parsed.length > 0) haptics.custom(parsed);
+                  }}
+                  className="flex-1 py-2.5 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold rounded-xl transition-all flex items-center justify-center gap-1.5"
+                >
+                  <Play size={14} /> Test Pattern
+                </button>
+                <button
+                  onClick={handleSaveCustom}
+                  className="flex-1 py-2.5 bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold rounded-xl transition-all flex items-center justify-center gap-1.5 shadow"
+                >
+                  <Check size={14} /> Save Pattern
+                </button>
+              </div>
+            </div>
+
+            {/* Quick Generator Snippets */}
+            <div>
+              <p className="text-white/70 text-xs font-medium mb-2">Preset Creator Templates:</p>
+              <div className="grid grid-cols-3 gap-2 text-xs">
+                {[
+                  { name: "Pulse Wave", pat: "30, 20, 50, 20, 80, 20, 120" },
+                  { name: "Double Staccato", pat: "15, 30, 15, 60, 15" },
+                  { name: "Morse Code", pat: "40, 30, 40, 30, 120, 30, 40" },
+                ].map((tpl) => (
+                  <button
+                    key={tpl.name}
+                    onClick={() => {
+                      setCustomInput(tpl.pat);
+                      haptics.custom(tpl.pat.split(",").map(s => parseInt(s.trim())));
+                    }}
+                    className="p-2 glass rounded-xl text-left border border-white/10 hover:bg-white/15 transition-all"
+                  >
+                    <p className="text-purple-300 font-semibold text-[11px]">{tpl.name}</p>
+                    <p className="text-white/40 text-[9px] truncate">{tpl.pat}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: INTERACTIVE TESTER */}
+        {activeTab === 'simulator' && (
+          <div className="space-y-4 animate-in fade-in duration-200">
+            <div className="glass p-4 rounded-2xl border border-white/10 text-center space-y-3">
+              <div className="w-16 h-16 mx-auto rounded-full bg-purple-600/30 border border-purple-400 flex items-center justify-center text-purple-200 shadow-inner">
+                <VibrateIcon size={32} className={isRippling ? "animate-ping text-purple-300" : ""} />
+              </div>
+              <div>
+                <h4 className="text-white font-semibold text-sm">Real-time Motor Diagnostic</h4>
+                <p className="text-white/50 text-xs mt-1">
+                  {haptics.isSupported()
+                    ? "Physical vibration hardware detected and active."
+                    : "Haptic vibration API is simulated visually in this browser session."}
+                </p>
+              </div>
+
+              {lastPattern && (
+                <div className="p-2.5 bg-black/40 rounded-xl text-left text-xs font-mono border border-white/10 space-y-1">
+                  <p className="text-purple-300 font-sans font-semibold text-[11px]">Last Triggered Sequence:</p>
+                  <p className="text-white/80">{JSON.stringify(lastPattern)} ms</p>
+                </div>
+              )}
+            </div>
+
+            {/* Visual Ripple Simulation Toggle */}
+            <div className="glass p-3 rounded-xl border border-white/10 flex items-center justify-between">
+              <div>
+                <p className="text-white text-xs font-medium">Screen Ripple Overlay</p>
+                <p className="text-white/50 text-[11px]">Flash visual ambient aura when haptic fires</p>
+              </div>
+              <button
+                onClick={() => {
+                  update({ visualSimulate: !settings.visualSimulate });
+                  haptics.light();
+                }}
+                className={`w-10 h-6 rounded-full transition-colors relative ${settings.visualSimulate ? "bg-purple-600" : "bg-white/20"}`}
+              >
+                <div className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-transform ${settings.visualSimulate ? "left-4.5" : "left-0.5"}`} />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Global Close/Save Button */}
+        <button
+          onClick={() => {
+            toast.success("Haptic settings saved!");
+            haptics.success();
+            sounds.playSuccess();
+            onClose();
+          }}
+          className="w-full py-3.5 bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-xl font-semibold shadow-lg shadow-purple-500/25 flex items-center justify-center gap-2"
+        >
+          <Check size={18} /> Done
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+// ─── Shake Calibrator Modal ──────────────────────────────────────────────────
+
+function ShakeCalibratorModal({ onClose }: { onClose: () => void }) {
+  const { settings, update } = useShakeSettings();
+  const [motion, setMotion] = useState<{ x: string; y: string; z: string; delta: number; threshold: number }>({
+    x: "0.0", y: "0.0", z: "0.0", delta: 0, threshold: settings.sensitivityValue
+  });
+  const [maxDelta, setMaxDelta] = useState(0);
+
+  useEffect(() => {
+    const handleMotion = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      setMotion(detail);
+      if (detail.delta > maxDelta) {
+        setMaxDelta(detail.delta);
+      }
+    };
+    window.addEventListener("motion-data", handleMotion as EventListener);
+    return () => window.removeEventListener("motion-data", handleMotion as EventListener);
+  }, [maxDelta]);
+
+  return (
+    <Modal onClose={onClose} title="Accelerometer Motion & Calibrator">
+      <div className="space-y-5">
+        {/* Real-time Motion Meter Card */}
+        <div className="glass p-4 rounded-2xl border border-white/10 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-white text-xs font-semibold flex items-center gap-1.5">
+              <Activity size={16} className="text-purple-400 animate-pulse" /> Live Accelerometer Data
+            </span>
+            <button
+              onClick={() => { setMaxDelta(0); haptics.light(); }}
+              className="text-purple-300 hover:text-purple-200 text-[11px] font-medium flex items-center gap-1"
+            >
+              <RotateCcw size={12} /> Reset Peak
+            </button>
+          </div>
+
+          {/* X, Y, Z Gauges */}
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="p-2 bg-black/40 rounded-xl border border-white/10">
+              <span className="text-white/40 text-[10px] block font-mono">X Axis</span>
+              <span className="text-purple-300 font-mono font-bold text-sm">{motion.x}</span>
+            </div>
+            <div className="p-2 bg-black/40 rounded-xl border border-white/10">
+              <span className="text-white/40 text-[10px] block font-mono">Y Axis</span>
+              <span className="text-pink-300 font-mono font-bold text-sm">{motion.y}</span>
+            </div>
+            <div className="p-2 bg-black/40 rounded-xl border border-white/10">
+              <span className="text-white/40 text-[10px] block font-mono">Z Axis</span>
+              <span className="text-cyan-300 font-mono font-bold text-sm">{motion.z}</span>
+            </div>
+          </div>
+
+          {/* Delta Force Bar */}
+          <div>
+            <div className="flex justify-between text-xs mb-1">
+              <span className="text-white/70">Current Motion Delta</span>
+              <span className="text-amber-300 font-bold">{motion.delta} / Threshold {settings.sensitivityValue}</span>
+            </div>
+            <div className="w-full h-3 bg-white/10 rounded-full overflow-hidden relative">
+              <div
+                className="h-full bg-gradient-to-r from-purple-500 via-pink-500 to-amber-400 transition-all duration-100"
+                style={{ width: `${Math.min(100, (motion.delta / 40) * 100)}%` }}
+              />
+              <div
+                className="absolute top-0 bottom-0 w-0.5 bg-white shadow-lg"
+                style={{ left: `${Math.min(100, (settings.sensitivityValue / 40) * 100)}%` }}
+              />
+            </div>
+            <p className="text-white/40 text-[10px] mt-1 text-right">Peak Force Detected: {maxDelta}</p>
+          </div>
+        </div>
+
+        {/* Custom Fine-Tuning Slider */}
+        <div className="glass p-4 rounded-2xl border border-white/10 space-y-3">
+          <div className="flex items-center justify-between">
+            <label className="text-white/80 text-xs font-medium">Fine-tune Sensitivity Threshold</label>
+            <span className="text-purple-300 font-bold text-xs">{settings.sensitivityValue}</span>
+          </div>
+          <input
+            type="range"
+            min="5"
+            max="35"
+            step="1"
+            value={settings.sensitivityValue}
+            onChange={(e) => {
+              const val = Number(e.target.value);
+              update({ sensitivity: "custom", sensitivityValue: val });
+            }}
+            className="w-full h-2 bg-white/10 rounded-full appearance-none cursor-pointer"
+          />
+          <div className="flex justify-between text-[10px] text-white/40">
+            <span>5 (Ultra Sensitive)</span>
+            <span>18 (Normal)</span>
+            <span>35 (Hard Shake)</span>
+          </div>
+        </div>
+
+        {/* Direction Axis Selector */}
+        <div className="space-y-2">
+          <label className="text-white/80 text-xs font-medium block">Shake Detection Axis</label>
+          <div className="grid grid-cols-4 gap-2">
+            {[
+              { id: "all" as ShakeAxis, label: "All Axes", icon: "🔄" },
+              { id: "x" as ShakeAxis, label: "Horizontal (X)", icon: "↔️" },
+              { id: "y" as ShakeAxis, label: "Vertical (Y)", icon: "↕️" },
+              { id: "z" as ShakeAxis, label: "Tilt (Z)", icon: "↗️" },
+            ].map((ax) => (
+              <button
+                key={ax.id}
+                onClick={() => {
+                  update({ axis: ax.id });
+                  haptics.light();
+                }}
+                className={`p-2.5 rounded-xl border text-center transition-all ${
+                  settings.axis === ax.id
+                    ? "bg-purple-600 border-purple-400 text-white shadow"
+                    : "bg-white/5 border-white/10 text-white/60 hover:bg-white/10"
+                }`}
+              >
+                <span className="block text-sm">{ax.icon}</span>
+                <span className="text-[10px] font-medium leading-tight block mt-0.5">{ax.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Simulate Test Trigger */}
+        <button
+          onClick={() => {
+            shakeDetector.simulateShake();
+            toast.success(`Triggered: ${ACTION_LABELS[settings.action]}`);
+          }}
+          className="w-full py-3 bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-xl font-semibold shadow-lg shadow-purple-500/25 flex items-center justify-center gap-2"
+        >
+          <Zap size={16} /> Test Shake Gesture Simulation
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+// ─── Enhanced Shake Gestures Section ──────────────────────────────────────────
+
+function ShakeGesturesSection({
+  onOpenCalibrator,
+  onOpenVibrationController,
+}: {
+  onOpenCalibrator?: () => void;
+  onOpenVibrationController?: () => void;
+}) {
   const { settings, update } = useShakeSettings();
   const [permRequesting, setPermRequesting] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [history, setHistory] = useState<ShakeLogEntry[]>(loadShakeHistory);
+
+  useEffect(() => {
+    const handleHistUpdate = (e: Event) => {
+      setHistory((e as CustomEvent<ShakeLogEntry[]>).detail);
+    };
+    window.addEventListener("shake-history-updated", handleHistUpdate as EventListener);
+    return () => window.removeEventListener("shake-history-updated", handleHistUpdate as EventListener);
+  }, []);
 
   const ALL_ACTIONS: ShakeAction[] = [
     "refresh_dashboard", "open_ai_assistant", "quick_attendance",
     "backup_data", "undo_last", "open_notifications",
-    "open_timetable", "toggle_theme", "mark_attendance", "none",
+    "open_timetable", "toggle_theme", "mark_attendance",
+    "export_report", "speak_summary", "emergency_sos",
+    "toggle_privacy", "lock_screen", "random_quote", "none",
   ];
 
   const SENSITIVITIES: { key: ShakeSensitivity; label: string; desc: string }[] = [
     { key: "low",    label: "Low",    desc: "Strong shake" },
     { key: "medium", label: "Medium", desc: "Normal shake" },
     { key: "high",   label: "High",   desc: "Light shake" },
-  ];
-
-  const COOLDOWNS: { ms: number; label: string }[] = [
-    { ms: 1000, label: "1s" },
-    { ms: 2000, label: "2s" },
-    { ms: 3000, label: "3s" },
-    { ms: 5000, label: "5s" },
   ];
 
   const handleToggle = async () => {
@@ -3371,17 +4440,26 @@ function ShakeGesturesSection() {
 
   return (
     <div className="glass-strong rounded-2xl p-5 space-y-5">
-      {/* Header + toggle */}
+      {/* Header + Master Switch */}
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <RefreshCw size={18} className="text-purple-400" />
+        <div className="flex items-center gap-2.5">
+          <div className="p-2.5 rounded-xl bg-purple-500/20 text-purple-300">
+            <RefreshCw size={20} className={settings.enabled ? "animate-spin-slow" : ""} />
+          </div>
           <div>
-            <p className="text-white font-medium">Shake Gestures</p>
-            <p className="text-white/40 text-xs">Accelerometer-based actions</p>
+            <div className="flex items-center gap-2">
+              <p className="text-white font-semibold">Shake Gestures Engine</p>
+              <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider ${
+                settings.enabled ? "bg-green-500/20 text-green-300 border border-green-500/30" : "bg-white/10 text-white/40"
+              }`}>
+                {settings.enabled ? "Active" : "Off"}
+              </span>
+            </div>
+            <p className="text-white/40 text-xs">Trigger instant student & app shortcuts by shaking your device</p>
           </div>
         </div>
         <motion.button whileTap={{ scale: 0.95 }} onClick={handleToggle} disabled={permRequesting}
-          className={`w-14 h-8 rounded-full transition-colors duration-300 relative disabled:opacity-50 ${settings.enabled ? "bg-purple-500" : "bg-white/20"}`}>
+          className={`w-14 h-8 rounded-full transition-colors duration-300 relative disabled:opacity-50 ${settings.enabled ? "bg-purple-500 shadow-md shadow-purple-500/30" : "bg-white/20"}`}>
           {permRequesting
             ? <motion.div animate={{ rotate: 360 }} transition={{ duration: 0.8, repeat: Infinity, ease: "linear" }}
                 className="absolute inset-0 m-auto w-5 h-5 border-2 border-white/30 border-t-white rounded-full" />
@@ -3395,36 +4473,60 @@ function ShakeGesturesSection() {
           <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }} className="space-y-4 overflow-hidden">
 
-            {/* Action */}
+            {/* Calibrator & Sensor Banner */}
+            <div className="p-3.5 bg-gradient-to-r from-purple-900/40 via-purple-900/20 to-pink-900/30 rounded-2xl border border-purple-500/30 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <Activity size={18} className="text-purple-300 animate-pulse" />
+                <div>
+                  <p className="text-white text-xs font-semibold">Accelerometer Calibrator & Visualizer</p>
+                  <p className="text-white/50 text-[11px]">Axis: {settings.axis.toUpperCase()} • Threshold: {settings.sensitivityValue}</p>
+                </div>
+              </div>
+              <button
+                onClick={onOpenCalibrator}
+                className="px-3 py-1.5 bg-purple-600/80 hover:bg-purple-600 text-white text-xs font-medium rounded-xl border border-purple-400/40 transition-all shadow shrink-0"
+              >
+                Calibrate
+              </button>
+            </div>
+
+            {/* Action Selection Grid */}
             <div>
-              <p className="text-white/40 text-xs uppercase tracking-widest mb-2">Shake Action</p>
-              <div className="grid grid-cols-2 gap-2">
+              <p className="text-white/40 text-xs uppercase tracking-widest mb-2 font-semibold">Active Shake Action</p>
+              <div className="grid grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1 custom-scrollbar">
                 {ALL_ACTIONS.map(action => (
                   <motion.button key={action} whileTap={{ scale: 0.95 }}
                     onClick={() => { update({ action }); sounds.playClick(); haptics.light(); }}
-                    className={`p-2.5 rounded-xl text-left transition-all flex items-center gap-2 ${
+                    className={`p-2.5 rounded-xl text-left transition-all flex items-start gap-2.5 border ${
                       settings.action === action
-                        ? "bg-purple-600/80 text-white"
-                        : "glass text-white/60 hover:bg-white/10"
+                        ? "bg-purple-600/90 border-purple-400 text-white shadow-md shadow-purple-500/20"
+                        : "glass border-white/10 text-white/70 hover:bg-white/10"
                     }`}>
-                    <span className="text-sm">{ACTION_EMOJIS[action]}</span>
-                    <span className="text-xs font-medium leading-tight">{ACTION_LABELS[action]}</span>
+                    <span className="text-base mt-0.5">{ACTION_EMOJIS[action]}</span>
+                    <div>
+                      <p className="text-xs font-semibold leading-tight">{ACTION_LABELS[action]}</p>
+                      <p className="text-[10px] text-white/50 line-clamp-1 mt-0.5">{ACTION_DESCRIPTIONS[action]}</p>
+                    </div>
                   </motion.button>
                 ))}
               </div>
             </div>
 
-            {/* Sensitivity */}
+            {/* Sensitivity & Axis Row */}
             <div>
-              <p className="text-white/40 text-xs uppercase tracking-widest mb-2">Sensitivity</p>
+              <p className="text-white/40 text-xs uppercase tracking-widest mb-2 font-semibold">Shake Sensitivity</p>
               <div className="grid grid-cols-3 gap-2">
                 {SENSITIVITIES.map(({ key, label, desc }) => (
                   <motion.button key={key} whileTap={{ scale: 0.95 }}
-                    onClick={() => { update({ sensitivity: key }); sounds.playClick(); haptics.light(); }}
-                    className={`p-2.5 rounded-xl text-center transition-all ${
+                    onClick={() => {
+                      const threshold = key === "low" ? 28 : key === "medium" ? 18 : 10;
+                      update({ sensitivity: key, sensitivityValue: threshold });
+                      sounds.playClick(); haptics.light();
+                    }}
+                    className={`p-2.5 rounded-xl text-center transition-all border ${
                       settings.sensitivity === key
-                        ? "bg-purple-600/80 text-white"
-                        : "glass text-white/60 hover:bg-white/10"
+                        ? "bg-purple-600 border-purple-400 text-white shadow"
+                        : "glass border-white/10 text-white/60 hover:bg-white/10"
                     }`}>
                     <p className="text-xs font-semibold">{label}</p>
                     <p className="text-white/40 text-[10px] mt-0.5">{desc}</p>
@@ -3433,40 +4535,128 @@ function ShakeGesturesSection() {
               </div>
             </div>
 
-            {/* Feedback toggles */}
-            <div className="flex gap-3">
-              <motion.button whileTap={{ scale: 0.95 }}
-                onClick={() => { update({ vibration: !settings.vibration }); sounds.playClick(); haptics.light(); }}
-                className={`flex-1 py-2.5 rounded-xl flex items-center justify-center gap-2 text-sm transition-all ${
-                  settings.vibration ? "bg-purple-600/70 text-white" : "glass text-white/50"
-                }`}>
-                <VibrateIcon size={15} />
-                <span className="text-xs font-medium">Vibration</span>
-              </motion.button>
-              <motion.button whileTap={{ scale: 0.95 }}
-                onClick={() => { update({ sound: !settings.sound }); sounds.playClick(); haptics.light(); }}
-                className={`flex-1 py-2.5 rounded-xl flex items-center justify-center gap-2 text-sm transition-all ${
-                  settings.sound ? "bg-purple-600/70 text-white" : "glass text-white/50"
-                }`}>
-                <Volume2 size={15} />
-                <span className="text-xs font-medium">Sound</span>
-              </motion.button>
+            {/* Feedback & Sound Controls */}
+            <div className="space-y-2">
+              <p className="text-white/40 text-xs uppercase tracking-widest mb-2 font-semibold">Feedback & Audio Signals</p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => { update({ vibration: !settings.vibration }); haptics.light(); }}
+                  className={`p-2.5 rounded-xl flex items-center justify-between border text-xs transition-all ${
+                    settings.vibration ? "bg-purple-600/70 border-purple-400 text-white" : "glass border-white/10 text-white/50"
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <VibrateIcon size={15} />
+                    <span>Haptic Vibration</span>
+                  </div>
+                  <span className="text-[10px] font-bold">{settings.vibration ? "ON" : "OFF"}</span>
+                </button>
+
+                <button
+                  onClick={() => { update({ voiceAnnouncement: !settings.voiceAnnouncement }); haptics.light(); }}
+                  className={`p-2.5 rounded-xl flex items-center justify-between border text-xs transition-all ${
+                    settings.voiceAnnouncement ? "bg-purple-600/70 border-purple-400 text-white" : "glass border-white/10 text-white/50"
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <Volume2 size={15} />
+                    <span>Voice Announcement</span>
+                  </div>
+                  <span className="text-[10px] font-bold">{settings.voiceAnnouncement ? "ON" : "OFF"}</span>
+                </button>
+              </div>
+
+              {/* Sound Effect Selector */}
+              <div className="flex items-center justify-between p-2.5 glass rounded-xl border border-white/10 text-xs">
+                <span className="text-white/70 font-medium">Shake Sound Effect</span>
+                <select
+                  value={settings.sound}
+                  onChange={(e) => {
+                    update({ sound: e.target.value as ShakeSound });
+                    haptics.light();
+                  }}
+                  className="bg-black/50 border border-white/20 text-white rounded-lg px-2 py-1 focus:outline-none text-xs"
+                >
+                  <option value="chime" className="bg-gray-900">Crystal Chime</option>
+                  <option value="beep" className="bg-gray-900">High Beep</option>
+                  <option value="click" className="bg-gray-900">Soft Click</option>
+                  <option value="swoosh" className="bg-gray-900">Swoosh Effect</option>
+                  <option value="none" className="bg-gray-900">Muted (No Sound)</option>
+                </select>
+              </div>
+
+              {/* Double Shake Switch */}
+              <div className="flex items-center justify-between p-2.5 glass rounded-xl border border-white/10 text-xs">
+                <div>
+                  <p className="text-white font-medium">Double-Shake Protection</p>
+                  <p className="text-white/50 text-[10px]">Require 2 consecutive shakes within 1 sec to trigger</p>
+                </div>
+                <button
+                  onClick={() => { update({ doubleShake: !settings.doubleShake }); haptics.light(); }}
+                  className={`w-10 h-6 rounded-full transition-colors relative ${settings.doubleShake ? "bg-purple-600" : "bg-white/20"}`}
+                >
+                  <div className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-transform ${settings.doubleShake ? "left-4.5" : "left-0.5"}`} />
+                </button>
+              </div>
             </div>
 
-            {/* Cooldown */}
-            <div>
-              <p className="text-white/40 text-xs uppercase tracking-widest mb-2">Cooldown</p>
-              <div className="grid grid-cols-4 gap-2">
-                {COOLDOWNS.map(({ ms, label }) => (
-                  <motion.button key={ms} whileTap={{ scale: 0.95 }}
-                    onClick={() => { update({ cooldownMs: ms }); sounds.playClick(); haptics.light(); }}
-                    className={`py-2 rounded-xl text-xs font-medium transition-all ${
-                      settings.cooldownMs === ms ? "bg-purple-600/80 text-white" : "glass text-white/60 hover:bg-white/10"
-                    }`}>
-                    {label}
-                  </motion.button>
-                ))}
-              </div>
+            {/* Test Trigger Button */}
+            <div className="flex gap-2 pt-1">
+              <button
+                onClick={() => {
+                  shakeDetector.simulateShake();
+                  toast.success(`Executed: ${ACTION_LABELS[settings.action]}`);
+                }}
+                className="flex-1 py-3 bg-gradient-to-r from-purple-600 to-pink-600 text-white text-xs font-semibold rounded-xl shadow-lg shadow-purple-500/20 flex items-center justify-center gap-2"
+              >
+                <Zap size={15} /> Simulate Shake Gesture Trigger
+              </button>
+            </div>
+
+            {/* History Accordion */}
+            <div className="pt-2 border-t border-white/10">
+              <button
+                onClick={() => setShowHistory(!showHistory)}
+                className="w-full flex items-center justify-between text-xs text-white/60 hover:text-white transition-colors"
+              >
+                <span className="flex items-center gap-1.5 font-medium">
+                  <History size={14} /> Shake Activity History ({history.length})
+                </span>
+                <ChevronDown size={14} className={`transition-transform ${showHistory ? "rotate-180" : ""}`} />
+              </button>
+
+              {showHistory && (
+                <div className="mt-3 space-y-2 animate-in fade-in">
+                  {history.length === 0 ? (
+                    <p className="text-white/40 text-xs text-center py-3 italic">No recent shake gestures logged yet.</p>
+                  ) : (
+                    <>
+                      <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1 custom-scrollbar">
+                        {history.map((item) => (
+                          <div key={item.id} className="p-2 bg-black/30 rounded-lg text-xs flex items-center justify-between border border-white/5">
+                            <div className="flex items-center gap-2">
+                              <span>{ACTION_EMOJIS[item.action]}</span>
+                              <div>
+                                <p className="text-white font-medium text-[11px]">{ACTION_LABELS[item.action]}</p>
+                                <p className="text-white/40 text-[9px]">{format(item.timestamp, "MMM d, h:mm:ss a")}</p>
+                              </div>
+                            </div>
+                            <span className="text-purple-300 font-mono text-[10px] bg-purple-500/20 px-2 py-0.5 rounded">
+                              Force: {item.delta}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                      <button
+                        onClick={() => { clearShakeHistory(); setHistory([]); toast.success("History cleared"); }}
+                        className="text-red-400 hover:text-red-300 text-[10px] font-medium flex items-center gap-1 ml-auto pt-1"
+                      >
+                        <Trash2 size={11} /> Clear Log History
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           </motion.div>
         )}
