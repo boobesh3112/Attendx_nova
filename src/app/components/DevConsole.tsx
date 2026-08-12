@@ -469,11 +469,16 @@ export function DevConsole() {
   useEffect(() => {
     globalOpen = (v: boolean) => {
       setVisible(v);
-      if (v) setUnlocked(true);
+      if (v) setUnlocked(false); // Default to locked PIN screen
     };
-    const handleOpen = () => {
+    const handleOpen = (e: Event) => {
+      const customEvt = e as CustomEvent<{ unlocked?: boolean }>;
       setVisible(true);
-      setUnlocked(true);
+      if (customEvt.detail?.unlocked === true) {
+        setUnlocked(true);
+      } else {
+        setUnlocked(false); // Default to locked passcode PIN screen
+      }
     };
     window.addEventListener("open-dev-console", handleOpen);
     return () => {
