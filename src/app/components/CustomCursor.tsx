@@ -39,19 +39,40 @@ interface Sparkle {
   color: string;
 }
 
-// Detect interactive elements
-function isInteractive(el: Element | null): boolean {
-  if (!el) return false;
+// Detect interactive elements and requested cursor overrides
+interface InteractiveInfo {
+  interactive: boolean;
+  type: CursorType | "crosshair" | null;
+}
+
+function getInteractiveInfo(el: Element | null): InteractiveInfo {
+  if (!el) return { interactive: false, type: null };
   let node: Element | null = el;
   while (node) {
     const tag  = node.tagName.toLowerCase();
     const role = node.getAttribute("role");
     const cur  = node.getAttribute("data-cursor");
-    if (cur === "pointer" || tag === "a" || tag === "button" ||
-        role === "button" || role === "link" || tag === "input") return true;
+
+    if (cur === "crosshair" || node.classList.contains("cursor-crosshair")) {
+      return { interactive: true, type: "crosshair" };
+    }
+    if (cur === "pointer" || cur === "grab" ||
+        tag === "a" || tag === "button" || tag === "input" || tag === "select" ||
+        tag === "textarea" || tag === "label" || tag === "summary" || tag === "option" ||
+        tag === "canvas" || tag === "svg" || role === "button" || role === "link" ||
+        role === "checkbox" || role === "tab" || role === "dialog" || role === "menuitem" ||
+        node.classList.contains("cursor-pointer") || node.classList.contains("cursor-grab") ||
+        node.classList.contains("cursor-grabbing") || Boolean((node as HTMLElement).onclick)) {
+      return { interactive: true, type: null };
+    }
     node = node.parentElement;
   }
-  return false;
+  return { interactive: false, type: null };
+}
+
+// Backward compatible helper
+function isInteractive(el: Element | null): boolean {
+  return getInteractiveInfo(el).interactive;
 }
 
 // ─── 1. Default Trail Dot ──────────────────────────────────────────────────────
@@ -81,7 +102,7 @@ function TrailDot({ x, y, index }: { x: number; y: number; index: number }) {
         opacity,
         translateX: "-50%", translateY: "-50%",
         pointerEvents: "none",
-        zIndex: 9997,
+        zIndex: 999998,
         willChange: "transform",
         filter: `blur(${Math.min(2, index * 0.25)}px)`,
       }}
@@ -116,7 +137,7 @@ function BurstParticles({ burst, onDone }: { burst: Burst; onDone: () => void })
                 boxShadow: "0 0 10px #38bdf8",
                 transform: `translate(-50%, -50%) rotate(${angle}deg)`,
                 pointerEvents: "none",
-                zIndex: 9996,
+                zIndex: 999997,
               }}
               aria-hidden
             />
@@ -153,7 +174,7 @@ function BurstParticles({ burst, onDone }: { burst: Burst; onDone: () => void })
                 boxShadow: `0 0 8px ${color}`,
                 translateX: "-50%", translateY: "-50%",
                 pointerEvents: "none",
-                zIndex: 9996,
+                zIndex: 999997,
               }}
               aria-hidden
             />
@@ -179,7 +200,7 @@ function BurstParticles({ burst, onDone }: { burst: Burst; onDone: () => void })
             boxShadow: "0 0 16px #06b6d4",
             translateX: "-50%", translateY: "-50%",
             pointerEvents: "none",
-            zIndex: 9996,
+            zIndex: 999997,
           }}
           aria-hidden
         />
@@ -196,7 +217,7 @@ function BurstParticles({ burst, onDone }: { burst: Burst; onDone: () => void })
             boxShadow: "0 0 16px #ec4899",
             translateX: "-50%", translateY: "-50%",
             pointerEvents: "none",
-            zIndex: 9996,
+            zIndex: 999997,
           }}
           aria-hidden
         />
@@ -230,7 +251,7 @@ function BurstParticles({ burst, onDone }: { burst: Burst; onDone: () => void })
                 boxShadow: `0 0 12px ${colors[i % colors.length]}`,
                 translateX: "-50%", translateY: "-50%",
                 pointerEvents: "none",
-                zIndex: 9996,
+                zIndex: 999997,
               }}
               aria-hidden
             />
@@ -263,7 +284,7 @@ function BurstParticles({ burst, onDone }: { burst: Burst; onDone: () => void })
               background: GLOW_COLOR,
               translateX: "-50%", translateY: "-50%",
               pointerEvents: "none",
-              zIndex: 9996,
+              zIndex: 999997,
             }}
             aria-hidden
           />
@@ -276,18 +297,21 @@ function BurstParticles({ burst, onDone }: { burst: Burst; onDone: () => void })
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export function CustomCursor() {
-  const [cursorType] = useCursorType();
-  const level        = effectiveAnimLevel();
-  const isCoarse     = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
+  const [baseCursorType] = useCursorType();
+  const level            = effectiveAnimLevel();
+  const isCoarse         = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
 
-  const [pos, setPos]           = useState({ x: -200, y: -200 });
-  const [hovering, setHovering] = useState(false);
-  const [active, setActive]     = useState(false);
-  const [bursts, setBursts]     = useState<Burst[]>([]);
-  const [sparkles, setSparkles] = useState<Sparkle[]>([]);
-  const burstId                 = useRef(0);
-  const sparkleId               = useRef(0);
-  const lastSparklePos          = useRef({ x: -200, y: -200 });
+  const [pos, setPos]                 = useState({ x: -200, y: -200 });
+  const [hovering, setHovering]       = useState(false);
+  const [overrideType, setOverride]   = useState<CursorType | null>(null);
+  const [active, setActive]           = useState(false);
+  const [bursts, setBursts]           = useState<Burst[]>([]);
+  const [sparkles, setSparkles]       = useState<Sparkle[]>([]);
+  const burstId                       = useRef(0);
+  const sparkleId                     = useRef(0);
+  const lastSparklePos                = useRef({ x: -200, y: -200 });
+
+  const effectiveType = overrideType || baseCursorType;
 
   // Spring positioning for main cursor element
   const dotX = useSpring(-200, { stiffness: 600, damping: 30 });
@@ -299,10 +323,17 @@ export function CustomCursor() {
     setPos({ x: cx, y: cy });
     dotX.set(cx);
     dotY.set(cy);
-    setHovering(isInteractive(e.target as Element));
+
+    const info = getInteractiveInfo(e.target as Element);
+    setHovering(info.interactive);
+    if (info.type === "crosshair") {
+      setOverride("crosshair");
+    } else {
+      setOverride(null);
+    }
 
     // For "aurora" cursor: spawn floating sparkle particles on movement
-    if (cursorType === "aurora") {
+    if (effectiveType === "aurora") {
       const dist = Math.hypot(cx - lastSparklePos.current.x, cy - lastSparklePos.current.y);
       if (dist > 18) {
         lastSparklePos.current = { x: cx, y: cy };
@@ -317,20 +348,31 @@ export function CustomCursor() {
         setSparkles(prev => [...prev.slice(-12), newSparkle]);
       }
     }
-  }, [dotX, dotY, cursorType]);
+  }, [dotX, dotY, effectiveType]);
 
   const onClick = useCallback((e: MouseEvent) => {
-    setBursts(prev => [...prev, { id: ++burstId.current, x: e.clientX, y: e.clientY, type: cursorType }]);
-  }, [cursorType]);
+    setBursts(prev => [...prev, { id: ++burstId.current, x: e.clientX, y: e.clientY, type: effectiveType }]);
+  }, [effectiveType]);
 
   useEffect(() => {
     if (level === "off" || isCoarse) return;
     setActive(true);
-    document.documentElement.style.cursor = "none";
+
+    // Inject global stylesheet ensuring native cursor is hidden across all modals and portals
+    const styleEl = document.createElement("style");
+    styleEl.id = "attendx-custom-cursor-style";
+    styleEl.textContent = `
+      html, body, *, *::before, *::after {
+        cursor: none !important;
+      }
+    `;
+    document.head.appendChild(styleEl);
+
     window.addEventListener("mousemove", onMove, { passive: true });
     window.addEventListener("click", onClick, { passive: true });
     return () => {
-      document.documentElement.style.cursor = "";
+      const existing = document.getElementById("attendx-custom-cursor-style");
+      if (existing) existing.remove();
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("click", onClick);
       setActive(false);
@@ -342,7 +384,7 @@ export function CustomCursor() {
   return (
     <>
       {/* ── TYPE 1: DEFAULT TRAIL ── */}
-      {cursorType === "default" && (
+      {effectiveType === "default" && (
         <>
           {Array.from({ length: TRAIL_COUNT }, (_, i) => (
             <TrailDot key={i} index={i + 1} x={pos.x} y={pos.y} />
@@ -354,7 +396,7 @@ export function CustomCursor() {
               x: dotX, y: dotY,
               translateX: "-50%", translateY: "-50%",
               pointerEvents: "none",
-              zIndex: 9998,
+              zIndex: 999999,
               willChange: "transform",
             }}
             aria-hidden
@@ -374,7 +416,7 @@ export function CustomCursor() {
       )}
 
       {/* ── TYPE 2: CYBER TARGET CROSSHAIR ── */}
-      {cursorType === "crosshair" && (
+      {effectiveType === "crosshair" && (
         <motion.div
           style={{
             position: "fixed",
@@ -382,7 +424,7 @@ export function CustomCursor() {
             x: dotX, y: dotY,
             translateX: "-50%", translateY: "-50%",
             pointerEvents: "none",
-            zIndex: 9998,
+            zIndex: 999999,
             willChange: "transform",
           }}
           aria-hidden
@@ -423,7 +465,7 @@ export function CustomCursor() {
       )}
 
       {/* ── TYPE 3: AURORA COMET ── */}
-      {cursorType === "aurora" && (
+      {effectiveType === "aurora" && (
         <>
           {/* Drifting stardust particles */}
           {sparkles.map(s => (
@@ -442,7 +484,7 @@ export function CustomCursor() {
                 boxShadow: `0 0 8px ${s.color}`,
                 translateX: "-50%", translateY: "-50%",
                 pointerEvents: "none",
-                zIndex: 9997,
+                zIndex: 999998,
               }}
               aria-hidden
             />
@@ -456,7 +498,7 @@ export function CustomCursor() {
               x: dotX, y: dotY,
               translateX: "-50%", translateY: "-50%",
               pointerEvents: "none",
-              zIndex: 9998,
+              zIndex: 999999,
               willChange: "transform",
             }}
             aria-hidden
@@ -494,7 +536,7 @@ export function CustomCursor() {
       )}
 
       {/* ── TYPE 4: NEON HALO ── */}
-      {cursorType === "halo" && (
+      {effectiveType === "halo" && (
         <motion.div
           style={{
             position: "fixed",
@@ -502,7 +544,7 @@ export function CustomCursor() {
             x: dotX, y: dotY,
             translateX: "-50%", translateY: "-50%",
             pointerEvents: "none",
-            zIndex: 9998,
+            zIndex: 999999,
             willChange: "transform",
           }}
           aria-hidden
@@ -554,7 +596,7 @@ export function CustomCursor() {
       )}
 
       {/* ── TYPE 5: ORBITAL GALAXY ── */}
-      {cursorType === "galaxy" && (
+      {effectiveType === "galaxy" && (
         <motion.div
           style={{
             position: "fixed",
@@ -562,7 +604,7 @@ export function CustomCursor() {
             x: dotX, y: dotY,
             translateX: "-50%", translateY: "-50%",
             pointerEvents: "none",
-            zIndex: 9998,
+            zIndex: 999999,
             willChange: "transform",
           }}
           aria-hidden
