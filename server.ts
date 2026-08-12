@@ -42,28 +42,38 @@ apiRouter.get("/health", (_req, res) => {
 
 // System Environment Variables Status Endpoint
 apiRouter.get("/system/env-status", (_req, res) => {
-  const geminiKey = process.env.GEMINI_API_KEY;
-  const smtpHost = process.env.SMTP_HOST;
-  const smtpUser = process.env.SMTP_USER;
-  const smtpPass = process.env.SMTP_PASS;
+  try {
+    const geminiKey = process.env.GEMINI_API_KEY;
+    const smtpHost = process.env.SMTP_HOST;
+    const smtpUser = process.env.SMTP_USER;
+    const smtpPass = process.env.SMTP_PASS;
 
-  const serverEnv = [
-    { name: "GEMINI_API_KEY", defined: Boolean(geminiKey?.trim() && geminiKey !== "your_gemini_api_key_here"), required: true, value: geminiKey || "" },
-    { name: "SMTP_HOST", defined: Boolean(smtpHost?.trim()), required: false, value: smtpHost || "" },
-    { name: "SMTP_USER", defined: Boolean(smtpUser?.trim()), required: false, value: smtpUser || "" },
-    { name: "SMTP_PASS", defined: Boolean(smtpPass?.trim()), required: false, value: smtpPass || "" },
-    { name: "NODE_ENV", defined: Boolean(process.env.NODE_ENV), required: false, value: process.env.NODE_ENV || "development" },
-    { name: "VERCEL", defined: Boolean(process.env.VERCEL), required: false, value: process.env.VERCEL || "0" },
-  ];
+    const serverEnv = [
+      { name: "GEMINI_API_KEY", defined: Boolean(geminiKey?.trim() && geminiKey !== "your_gemini_api_key_here"), required: true, value: geminiKey || "" },
+      { name: "SMTP_HOST", defined: Boolean(smtpHost?.trim()), required: false, value: smtpHost || "" },
+      { name: "SMTP_USER", defined: Boolean(smtpUser?.trim()), required: false, value: smtpUser || "" },
+      { name: "SMTP_PASS", defined: Boolean(smtpPass?.trim()), required: false, value: smtpPass || "" },
+      { name: "NODE_ENV", defined: Boolean(process.env.NODE_ENV), required: false, value: process.env.NODE_ENV || "development" },
+      { name: "VERCEL", defined: Boolean(process.env.VERCEL), required: false, value: process.env.VERCEL || "0" },
+    ];
 
-  const missingRequired = serverEnv.filter((e) => e.required && !e.defined).map((e) => e.name);
+    const missingRequired = serverEnv.filter((e) => e.required && !e.defined).map((e) => e.name);
 
-  res.json({
-    healthy: missingRequired.length === 0,
-    missingRequired,
-    serverEnv,
-    timestamp: new Date().toISOString(),
-  });
+    return res.json({
+      healthy: missingRequired.length === 0,
+      missingRequired,
+      serverEnv,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (err: any) {
+    return res.json({
+      healthy: false,
+      missingRequired: ["GEMINI_API_KEY"],
+      serverEnv: [],
+      timestamp: new Date().toISOString(),
+      error: err?.message || String(err),
+    });
+  }
 });
 
 // Dynamic Public & State Holiday API Proxy Endpoint
