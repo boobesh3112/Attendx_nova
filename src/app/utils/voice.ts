@@ -1,75 +1,57 @@
-// Voice alert utilities using Web Speech API
+// Voice alert utilities delegating to enhanced TTS Manager
+import { tts } from './tts';
+
 class VoiceManager {
-  private enabled: boolean = true;
-  private synth: SpeechSynthesis | null = null;
-
-  constructor() {
-    if ('speechSynthesis' in window) {
-      this.synth = window.speechSynthesis;
-    }
-
-    const voiceEnabled = localStorage.getItem('voiceEnabled');
-    this.enabled = voiceEnabled !== 'false';
-  }
-
   setEnabled(enabled: boolean) {
-    this.enabled = enabled;
-    localStorage.setItem('voiceEnabled', enabled.toString());
+    tts.setEnabled(enabled);
   }
 
   isEnabled(): boolean {
-    return this.enabled;
+    return tts.isEnabled();
   }
 
   speak(text: string, options: { pitch?: number; rate?: number; volume?: number } = {}) {
-    if (!this.enabled || !this.synth) return;
-
-    // Cancel any ongoing speech
-    this.synth.cancel();
-
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.pitch = options.pitch || 1;
-    utterance.rate = options.rate || 1;
-    utterance.volume = options.volume || 0.8;
-    utterance.lang = 'en-US';
-
-    this.synth.speak(utterance);
+    tts.speak(text, { pitch: options.pitch, rate: options.rate, volume: options.volume, force: true });
   }
 
-  // Predefined alerts
-  classAboutToBegin() {
-    this.speak("Class is about to begin in 5 minutes", { rate: 0.9 });
+  classAboutToBegin(subjectName?: string) {
+    if (subjectName) {
+      tts.nextClassReminder(subjectName, 5);
+    } else {
+      tts.speak("Class is about to begin in 5 minutes", { category: 'classes' });
+    }
   }
 
   breakTimeStarted() {
-    this.speak("Break time has started", { rate: 0.9 });
+    tts.breakStarted();
   }
 
   attendanceNotMarked() {
-    this.speak("Attendance has not been marked yet", { rate: 0.9, pitch: 1.1 });
+    tts.attendancePending();
   }
 
   lowAttendanceAlert(studentName?: string) {
-    const text = studentName
-      ? `Low attendance alert for ${studentName}`
-      : "Low attendance alert for some students";
-    this.speak(text, { rate: 0.9, pitch: 1.1 });
+    if (studentName) {
+      tts.lowAttendanceWarning(studentName, 70);
+    } else {
+      tts.speak("Low attendance alert detected for some students", { category: 'attendance', pitch: 1.1 });
+    }
   }
 
   backupCompleted() {
-    this.speak("Backup completed successfully", { rate: 1, pitch: 0.9 });
+    tts.backupCompleted();
   }
 
   attendanceMarked() {
-    this.speak("Attendance marked successfully", { rate: 1 });
+    tts.attendanceMarked();
   }
 
   semesterEnding() {
-    this.speak("Semester is ending soon. Please archive your data", { rate: 0.9 });
+    tts.speak("Semester is ending soon. Please review and archive your data.", { category: 'system' });
   }
 
   reminderToMarkAttendance() {
-    this.speak("Please remember to mark today's attendance", { rate: 0.9, pitch: 1.1 });
+    tts.attendancePending();
   }
 }
 
