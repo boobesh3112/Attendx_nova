@@ -2,9 +2,7 @@ import { useState, useRef, useEffect, useCallback, lazy, Suspense, startTransiti
 import { StrandsLoader } from "./StrandsLoader";
 import { motion, AnimatePresence } from "motion/react";
 
-const LiquidEther = lazy(() =>
-  import("./LiquidEther").then((m) => ({ default: m.LiquidEther }))
-);
+const LightPillar = lazy(() => import("./LightPillar"));
 import {
   X, Send, Bot, Sparkles,
   Users, BarChart3, Clock, AlertTriangle, ChevronRight, Trash2, Lightbulb
@@ -1002,9 +1000,25 @@ export function AIChatbot({ hideFab = false }: { hideFab?: boolean } = {}) {
             className="fixed bottom-24 left-2 right-2 sm:left-auto sm:right-4 sm:w-[440px] z-50 glass-strong rounded-3xl overflow-hidden flex flex-col shadow-2xl shadow-black/40"
             style={{ maxHeight: "calc(100vh - 120px)", height: "min(680px, calc(100vh - 120px))" }}
           >
-            <Suspense fallback={null}>
-              <LiquidEther active={open} />
-            </Suspense>
+            {/* Light Pillar Ambient Shader Background */}
+            <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl z-0 opacity-80">
+              <Suspense fallback={null}>
+                <LightPillar
+                  topColor="#7C3AED"
+                  bottomColor="#EC4899"
+                  intensity={1.0}
+                  rotationSpeed={0.3}
+                  glowAmount={0.006}
+                  pillarWidth={3.0}
+                  pillarHeight={0.4}
+                  noiseIntensity={0.35}
+                  pillarRotation={10}
+                  interactive={false}
+                  mixBlendMode="screen"
+                  quality="high"
+                />
+              </Suspense>
+            </div>
 
             <div className="relative z-10 flex flex-col flex-1 min-h-0">
 
