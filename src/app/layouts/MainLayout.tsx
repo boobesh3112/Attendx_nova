@@ -469,22 +469,33 @@ export function MainLayout() {
                   isSidebarExpanded
                     ? `px-3 py-2.5 rounded-xl justify-between ${
                         isActive("/app") && location.pathname === "/app"
-                          ? "bg-indigo-600 text-white font-medium shadow-md shadow-indigo-950/50"
+                          ? "text-white font-medium shadow-lg shadow-purple-950/40"
                           : "text-slate-300 hover:text-white hover:bg-white/5"
                       }`
                     : `w-11 h-11 mx-auto rounded-xl justify-center ${
                         isActive("/app") && location.pathname === "/app"
-                          ? "bg-indigo-600 text-white shadow-md shadow-indigo-950/50"
+                          ? "text-white shadow-lg shadow-purple-950/40"
                           : "text-slate-400 hover:text-white hover:bg-white/5"
                       }`
                 }`}
               >
-                <div className="flex items-center gap-2.5 text-xs">
+                {isActive("/app") && location.pathname === "/app" && (
+                  <motion.div
+                    layoutId="sidebarActiveIndicator"
+                    className="absolute inset-0 bg-gradient-to-r from-purple-600 to-indigo-600 rounded-xl border border-purple-400/30 z-0 shadow-md shadow-purple-950/50"
+                    transition={{ type: "spring", stiffness: 380, damping: 28, mass: 0.7 }}
+                  />
+                )}
+                <div className="flex items-center gap-2.5 text-xs relative z-10">
                   <Home size={18} className={isActive("/app") && location.pathname === "/app" ? "text-emerald-300" : ""} />
                   {isSidebarExpanded && <span>Home</span>}
                 </div>
                 {isActive("/app") && location.pathname === "/app" && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                  <motion.span
+                    layoutId="sidebarActiveDot"
+                    className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399] relative z-10"
+                    transition={{ type: "spring", stiffness: 450, damping: 28 }}
+                  />
                 )}
               </button>
 
@@ -500,22 +511,33 @@ export function MainLayout() {
                   isSidebarExpanded
                     ? `px-3 py-2.5 rounded-xl justify-between ${
                         isActive("/app/mark")
-                          ? "bg-indigo-600 text-white font-medium shadow-md shadow-indigo-950/50"
+                          ? "text-white font-medium shadow-lg shadow-purple-950/40"
                           : "text-slate-300 hover:text-white hover:bg-white/5"
                       }`
                     : `w-11 h-11 mx-auto rounded-xl justify-center ${
                         isActive("/app/mark")
-                          ? "bg-indigo-600 text-white shadow-md shadow-indigo-950/50"
+                          ? "text-white shadow-lg shadow-purple-950/40"
                           : "text-slate-400 hover:text-white hover:bg-white/5"
                       }`
                 }`}
               >
-                <div className="flex items-center gap-2.5 text-xs">
+                {isActive("/app/mark") && (
+                  <motion.div
+                    layoutId="sidebarActiveIndicator"
+                    className="absolute inset-0 bg-gradient-to-r from-purple-600 to-indigo-600 rounded-xl border border-purple-400/30 z-0 shadow-md shadow-purple-950/50"
+                    transition={{ type: "spring", stiffness: 380, damping: 28, mass: 0.7 }}
+                  />
+                )}
+                <div className="flex items-center gap-2.5 text-xs relative z-10">
                   <CheckSquare size={18} className={isActive("/app/mark") ? "text-emerald-300" : ""} />
                   {isSidebarExpanded && <span>Mark Attendance</span>}
                 </div>
                 {isActive("/app/mark") && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                  <motion.span
+                    layoutId="sidebarActiveDot"
+                    className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399] relative z-10"
+                    transition={{ type: "spring", stiffness: 450, damping: 28 }}
+                  />
                 )}
               </button>
 
@@ -531,22 +553,33 @@ export function MainLayout() {
                   isSidebarExpanded
                     ? `px-3 py-2.5 rounded-xl justify-between ${
                         isActive("/app/timetable")
-                          ? "bg-indigo-600 text-white font-medium shadow-md shadow-indigo-950/50"
+                          ? "text-white font-medium shadow-lg shadow-purple-950/40"
                           : "text-slate-300 hover:text-white hover:bg-white/5"
                       }`
                     : `w-11 h-11 mx-auto rounded-xl justify-center ${
                         isActive("/app/timetable")
-                          ? "bg-indigo-600 text-white shadow-md shadow-indigo-950/50"
+                          ? "text-white shadow-lg shadow-purple-950/40"
                           : "text-slate-400 hover:text-white hover:bg-white/5"
                       }`
                 }`}
               >
-                <div className="flex items-center gap-2.5 text-xs">
+                {isActive("/app/timetable") && (
+                  <motion.div
+                    layoutId="sidebarActiveIndicator"
+                    className="absolute inset-0 bg-gradient-to-r from-purple-600 to-indigo-600 rounded-xl border border-purple-400/30 z-0 shadow-md shadow-purple-950/50"
+                    transition={{ type: "spring", stiffness: 380, damping: 28, mass: 0.7 }}
+                  />
+                )}
+                <div className="flex items-center gap-2.5 text-xs relative z-10">
                   <Calendar size={18} className={isActive("/app/timetable") ? "text-emerald-300" : ""} />
                   {isSidebarExpanded && <span>Timetable</span>}
                 </div>
                 {isActive("/app/timetable") && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                  <motion.span
+                    layoutId="sidebarActiveDot"
+                    className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399] relative z-10"
+                    transition={{ type: "spring", stiffness: 450, damping: 28 }}
+                  />
                 )}
               </button>
 
@@ -562,17 +595,24 @@ export function MainLayout() {
                   isSidebarExpanded
                     ? `px-3 py-2.5 rounded-xl justify-between ${
                         isActive("/app/analytics")
-                          ? "bg-indigo-600 text-white font-medium shadow-md shadow-indigo-950/50"
+                          ? "text-white font-medium shadow-lg shadow-purple-950/40"
                           : "text-slate-300 hover:text-white hover:bg-white/5"
                       }`
                     : `w-11 h-11 mx-auto rounded-xl justify-center ${
                         isActive("/app/analytics")
-                          ? "bg-indigo-600 text-white shadow-md shadow-indigo-950/50"
+                          ? "text-white shadow-lg shadow-purple-950/40"
                           : "text-slate-400 hover:text-white hover:bg-white/5"
                       }`
                 }`}
               >
-                <div className="flex items-center gap-2.5 text-xs">
+                {isActive("/app/analytics") && (
+                  <motion.div
+                    layoutId="sidebarActiveIndicator"
+                    className="absolute inset-0 bg-gradient-to-r from-purple-600 to-indigo-600 rounded-xl border border-purple-400/30 z-0 shadow-md shadow-purple-950/50"
+                    transition={{ type: "spring", stiffness: 380, damping: 28, mass: 0.7 }}
+                  />
+                )}
+                <div className="flex items-center gap-2.5 text-xs relative z-10">
                   <BarChart3 size={18} className={isActive("/app/analytics") ? "text-emerald-300" : ""} />
                   {isSidebarExpanded && (
                     <span className="flex items-center gap-1.5">
@@ -597,17 +637,24 @@ export function MainLayout() {
                   isSidebarExpanded
                     ? `px-3 py-2.5 rounded-xl justify-between ${
                         isActive("/app/students")
-                          ? "bg-indigo-600 text-white font-medium shadow-md shadow-indigo-950/50"
+                          ? "text-white font-medium shadow-lg shadow-purple-950/40"
                           : "text-slate-300 hover:text-white hover:bg-white/5"
                       }`
                     : `w-11 h-11 mx-auto rounded-xl justify-center ${
                         isActive("/app/students")
-                          ? "bg-indigo-600 text-white shadow-md shadow-indigo-950/50"
+                          ? "text-white shadow-lg shadow-purple-950/40"
                           : "text-slate-400 hover:text-white hover:bg-white/5"
                       }`
                 }`}
               >
-                <div className="flex items-center gap-2.5 text-xs">
+                {isActive("/app/students") && (
+                  <motion.div
+                    layoutId="sidebarActiveIndicator"
+                    className="absolute inset-0 bg-gradient-to-r from-purple-600 to-indigo-600 rounded-xl border border-purple-400/30 z-0 shadow-md shadow-purple-950/50"
+                    transition={{ type: "spring", stiffness: 380, damping: 28, mass: 0.7 }}
+                  />
+                )}
+                <div className="flex items-center gap-2.5 text-xs relative z-10">
                   <Users size={18} className={isActive("/app/students") ? "text-emerald-300" : ""} />
                   {isSidebarExpanded && <span>Students</span>}
                 </div>
@@ -625,17 +672,24 @@ export function MainLayout() {
                   isSidebarExpanded
                     ? `px-3 py-2.5 rounded-xl justify-between ${
                         isActive("/app/faculty")
-                          ? "bg-indigo-600 text-white font-medium shadow-md shadow-indigo-950/50"
+                          ? "text-white font-medium shadow-lg shadow-purple-950/40"
                           : "text-slate-300 hover:text-white hover:bg-white/5"
                       }`
                     : `w-11 h-11 mx-auto rounded-xl justify-center ${
                         isActive("/app/faculty")
-                          ? "bg-indigo-600 text-white shadow-md shadow-indigo-950/50"
+                          ? "text-white shadow-lg shadow-purple-950/40"
                           : "text-slate-400 hover:text-white hover:bg-white/5"
                       }`
                 }`}
               >
-                <div className="flex items-center gap-2.5 text-xs">
+                {isActive("/app/faculty") && (
+                  <motion.div
+                    layoutId="sidebarActiveIndicator"
+                    className="absolute inset-0 bg-gradient-to-r from-purple-600 to-indigo-600 rounded-xl border border-purple-400/30 z-0 shadow-md shadow-purple-950/50"
+                    transition={{ type: "spring", stiffness: 380, damping: 28, mass: 0.7 }}
+                  />
+                )}
+                <div className="flex items-center gap-2.5 text-xs relative z-10">
                   <GraduationCap size={18} className={isActive("/app/faculty") ? "text-emerald-300" : ""} />
                   {isSidebarExpanded && <span>Faculty</span>}
                 </div>
@@ -921,7 +975,7 @@ export function MainLayout() {
         style={{ willChange: "transform" }}
       >
         <div className="flex items-stretch relative" style={{ maxWidth: "100%" }}>
-          {/* Active indicator background with spring animation */}
+          {/* Active indicator background with spring morphing animation */}
           {navItems.map((item, i) => {
             const active = isActive(item.path);
             if (!active) return null;
@@ -930,12 +984,12 @@ export function MainLayout() {
               <motion.div
                 key={`indicator-${item.path}`}
                 layoutId="activeIndicator"
-                className="absolute bg-white/20 rounded-xl"
+                className="absolute rounded-2xl bg-gradient-to-r from-purple-600/35 via-indigo-600/40 to-pink-600/35 border border-purple-400/40 shadow-xl shadow-purple-500/25 backdrop-blur-md overflow-hidden"
                 transition={{
                   type: "spring",
-                  stiffness: 300,
-                  damping: 30,
-                  mass: 0.8,
+                  stiffness: 380,
+                  damping: 28,
+                  mass: 0.6,
                 }}
                 style={{
                   width: itemRefs.current[i]?.offsetWidth || 0,
@@ -944,7 +998,28 @@ export function MainLayout() {
                   top: itemRefs.current[i]?.offsetTop || 0,
                   zIndex: 0,
                 }}
-              />
+              >
+                {/* Morphing ambient glowing inner orb */}
+                <motion.div
+                  layoutId="morphGlowOrb"
+                  className="absolute -inset-2 bg-gradient-to-r from-purple-500/30 via-emerald-400/20 to-pink-500/30 blur-md rounded-2xl"
+                  transition={{
+                    type: "spring",
+                    stiffness: 320,
+                    damping: 26,
+                  }}
+                />
+                {/* Top morphing liquid accent bar */}
+                <motion.div
+                  layoutId="morphTopBar"
+                  className="absolute top-0 left-2 right-2 h-[2px] bg-gradient-to-r from-purple-300 via-emerald-300 to-pink-300 rounded-full shadow-[0_0_8px_#a855f7]"
+                  transition={{
+                    type: "spring",
+                    stiffness: 420,
+                    damping: 28,
+                  }}
+                />
+              </motion.div>
             );
           })}
 
@@ -988,25 +1063,13 @@ export function MainLayout() {
                   className="p-1 rounded-xl"
                   style={{ willChange: "transform" }}
                 >
-                  {active ? (
-                    <motion.span
-                      className="inline-flex"
-                      animate={{ scale: [1, 1.15, 1], opacity: [1, 0.75, 1] }}
-                      transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
-                      style={{ willChange: "transform, opacity" }}
-                    >
-                      <Icon size={navConfig.iconSize} />
-                    </motion.span>
-                  ) : (
-                    <motion.span
-                      className="inline-flex"
-                      animate={{ y: [0, -1.5, 0] }}
-                      transition={{ duration: 2.8, repeat: Infinity, ease: "easeInOut", delay: index * 0.3 }}
-                      style={{ willChange: "transform" }}
-                    >
-                      <Icon size={navConfig.iconSize} />
-                    </motion.span>
-                  )}
+                  <AnimatedIcon
+                    icon={Icon}
+                    size={navConfig.iconSize}
+                    anim={active ? "pulse" : "float"}
+                    active={active}
+                    delay={index * 0.15}
+                  />
                 </motion.div>
 
                 {/* Label with synchronized float */}
