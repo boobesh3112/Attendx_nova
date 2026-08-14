@@ -14,14 +14,13 @@ import { toast } from "sonner";
 import { useNavigate } from "react-router";
 import { storage } from "../utils/storage";
 import { sounds } from "../utils/sounds";
-import { haptics } from "../utils/haptics";
 import { tts, PRESET_VOICE_PROFILES, type VoiceGender, type GreetingStyle, type AlertCategories } from "../utils/tts";
 import { faceAuth } from "../utils/faceAuth";
 import { themeSystem, type ThemeMode } from "../utils/themeSystem";
 import { isDynamicModeEnabled, setDynamicModeEnabled } from "../utils/dynamicTheme";
 import { FaceScan } from "../components/FaceScan";
 import { format } from "date-fns";
-import { animationMode, type AnimationMode } from "../utils/animationMode";
+import { animationMode, useAnimatedIcons, type AnimationMode } from "../utils/animationMode";
 import { useCursorType, CURSOR_OPTIONS } from "../utils/cursorSystem";
 import { getAutoLogoutTimeout, setAutoLogoutTimeout, type LogoutTimeout } from "../hooks/useAutoLogout";
 import { ElasticSlider } from "../components/ElasticSlider";
@@ -145,6 +144,7 @@ export function Profile() {
   const [notifEnabled, setNotifEnabled] = useState(isNotificationsEnabled());
   const [notifLoading, setNotifLoading] = useState(false);
   const [currentAnimMode, setCurrentAnimMode] = useState<AnimationMode>(animationMode.mode);
+  const [animatedIconsEnabled, setAnimatedIconsEnabled] = useAnimatedIcons();
   const [autoLogout, setAutoLogout] = useState<LogoutTimeout>(getAutoLogoutTimeout());
   const [selectedCompanion, setSelectedCompanion] = useState<CompanionType>(companionManager.getCompanion());
   const [cursorType, setCursorType] = useCursorType();
@@ -593,6 +593,65 @@ export function Profile() {
                       <p className="text-white/50 text-[10px] mt-0.5">{desc}</p>
                     </motion.button>
                   ))}
+                </div>
+              </div>
+
+              {/* Animated Icons Option */}
+              <div className="glass-strong rounded-2xl p-5 border border-white/10 space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2.5 rounded-xl bg-purple-500/20 text-purple-300">
+                      <AnimatedIcon icon={Sparkles} size={22} iconCls="text-purple-300" anim="pulse" forceAnimate={animatedIconsEnabled} />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <p className="text-white font-semibold text-sm">Animated Icons</p>
+                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider ${
+                          animatedIconsEnabled ? "bg-purple-500/20 text-purple-300 border border-purple-500/30" : "bg-white/10 text-white/40"
+                        }`}>
+                          {animatedIconsEnabled ? "Enabled" : "Disabled"}
+                        </span>
+                      </div>
+                      <p className="text-white/50 text-xs">Use motion animations on icons only when this option is enabled</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextState = !animatedIconsEnabled;
+                      setAnimatedIconsEnabled(nextState);
+                      sounds.playClick();
+                      haptics.light();
+                      toast.success(`Animated Icons ${nextState ? "Enabled" : "Disabled"}`);
+                    }}
+                    className={`w-14 h-8 rounded-full transition-all relative shrink-0 ${
+                      animatedIconsEnabled ? "bg-gradient-to-r from-purple-600 to-pink-600 shadow-lg shadow-purple-500/30" : "bg-white/20"
+                    }`}
+                  >
+                    <div className={`absolute top-1 w-6 h-6 rounded-full bg-white transition-transform ${animatedIconsEnabled ? "left-7" : "left-1"}`} />
+                  </button>
+                </div>
+
+                {/* Live Sample Icons Motion Test */}
+                <div className="p-3 bg-black/30 rounded-xl border border-white/5 flex flex-col sm:flex-row items-center justify-between gap-3">
+                  <span className="text-white/60 text-xs font-medium shrink-0">Live Icon Motion Test:</span>
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 rounded-lg bg-purple-500/10 text-purple-400 border border-purple-500/20" title="Signal (Bell)">
+                      <AnimatedIcon icon={Bell} size={18} anim="signal" forceAnimate={animatedIconsEnabled} />
+                    </div>
+                    <div className="p-2 rounded-lg bg-pink-500/10 text-pink-400 border border-pink-500/20" title="Pulse (Heart)">
+                      <AnimatedIcon icon={Heart} size={18} anim="pulse" forceAnimate={animatedIconsEnabled} />
+                    </div>
+                    <div className="p-2 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20" title="Spin (Refresh)">
+                      <AnimatedIcon icon={RefreshCw} size={18} anim="spin" forceAnimate={animatedIconsEnabled} />
+                    </div>
+                    <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20" title="Bounce (Sparkles)">
+                      <AnimatedIcon icon={Sparkles} size={18} anim="bounce" forceAnimate={animatedIconsEnabled} />
+                    </div>
+                    <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" title="Scan (Security)">
+                      <AnimatedIcon icon={ShieldCheck} size={18} anim="scan" forceAnimate={animatedIconsEnabled} />
+                    </div>
+                  </div>
                 </div>
               </div>
 
