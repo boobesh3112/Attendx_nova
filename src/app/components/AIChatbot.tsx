@@ -1,7 +1,10 @@
 import { useState, useRef, useEffect, useCallback, lazy, Suspense, startTransition } from "react";
 import { StrandsLoader } from "./StrandsLoader";
 import { motion, AnimatePresence } from "motion/react";
+import { useApp } from "../context/AppContext";
 
+const MoltenMetal = lazy(() => import("./MoltenMetal"));
+const LightPillar = lazy(() => import("./LightPillar"));
 const LiquidEther = lazy(() => import("./LiquidEther"));
 import {
   X, Send, Bot, Sparkles,
@@ -851,6 +854,43 @@ function RenderText({ text }: { text: string }) {
 // ─── Main AIChatbot Component ─────────────────────────────────────────────────
 
 export function AIChatbot({ hideFab = false }: { hideFab?: boolean } = {}) {
+  const { theme } = useApp();
+  const [currentTheme, setCurrentTheme] = useState<"light" | "dark" | "amoled">(theme);
+
+  // Sync theme from AppContext and listen to external theme changes
+  useEffect(() => {
+    setCurrentTheme(theme);
+  }, [theme]);
+
+  useEffect(() => {
+    const syncTheme = () => {
+      const saved = localStorage.getItem("attendx_theme");
+      if (saved === "light" || saved === "dark" || saved === "amoled") {
+        setCurrentTheme(saved);
+        return;
+      }
+      const root = document.documentElement;
+      if (root.classList.contains("amoled")) {
+        setCurrentTheme("amoled");
+      } else if (root.classList.contains("light")) {
+        setCurrentTheme("light");
+      } else {
+        setCurrentTheme("dark");
+      }
+    };
+
+    window.addEventListener("themechange", syncTheme);
+    window.addEventListener("storage", syncTheme);
+    window.addEventListener("theme_update", syncTheme);
+    syncTheme();
+
+    return () => {
+      window.removeEventListener("themechange", syncTheme);
+      window.removeEventListener("storage", syncTheme);
+      window.removeEventListener("theme_update", syncTheme);
+    };
+  }, []);
+
   const navigate    = useNavigate();
   const [open, setOpen]         = useState(false);
   const [messages, setMessages] = useState<Message[]>([{
@@ -1000,26 +1040,70 @@ export function AIChatbot({ hideFab = false }: { hideFab?: boolean } = {}) {
             className="fixed bottom-24 left-2 right-2 sm:left-auto sm:right-4 sm:w-[440px] z-50 glass-strong rounded-3xl overflow-hidden flex flex-col shadow-2xl shadow-black/40"
             style={{ maxHeight: "calc(100vh - 120px)", height: "min(680px, calc(100vh - 120px))" }}
           >
-            {/* Liquid Ether Ambient Fluid Shader Background */}
-            <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl z-0 opacity-70">
+            {/* Dynamic Ambient Background based on active Theme */}
+            <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl z-0">
               <Suspense fallback={null}>
-                <LiquidEther
-                  colors={["#5227FF", "#FF9FFC", "#B497CF"]}
-                  mouseForce={20}
-                  cursorSize={100}
-                  isViscous={false}
-                  viscous={30}
-                  iterationsViscous={32}
-                  iterationsPoisson={32}
-                  resolution={0.5}
-                  isBounce={false}
-                  autoDemo={true}
-                  autoSpeed={0.5}
-                  autoIntensity={2.2}
-                  takeoverDuration={0.25}
-                  autoResumeDelay={3000}
-                  autoRampDuration={0.6}
-                />
+                {currentTheme === "light" ? (
+                  <div key="light-pillar-bg" className="w-full h-full opacity-40">
+                    <LightPillar
+                      topColor="#4F46E5"
+                      bottomColor="#06B6D4"
+                      intensity={0.85}
+                      rotationSpeed={0.25}
+                      glowAmount={0.005}
+                      pillarWidth={2.8}
+                      pillarHeight={0.35}
+                      noiseIntensity={0.25}
+                      pillarRotation={8}
+                      interactive={false}
+                      mixBlendMode="multiply"
+                      quality="high"
+                    />
+                  </div>
+                ) : currentTheme === "dark" ? (
+                  <div key="molten-metal-bg" className="w-full h-full opacity-70">
+                    <MoltenMetal
+                      color1="#5227FF"
+                      color2="#FF9FFC"
+                      color3="#FFFFFF"
+                      speed={0.32}
+                      scale={4}
+                      detail={3}
+                      glow={1.5}
+                      coreSize={0.09}
+                      swirl={1}
+                      fold={-0.2}
+                      blackPoint={0.05}
+                      brightness={1.25}
+                      colorMode="molten"
+                      grain={true}
+                      grainIntensity={0.04}
+                      mouseInteraction={true}
+                      mouseStrength={0.25}
+                      opacity={0.8}
+                    />
+                  </div>
+                ) : (
+                  <div key="liquid-ether-bg" className="w-full h-full opacity-80">
+                    <LiquidEther
+                      colors={["#6366F1", "#A855F7", "#EC4899"]}
+                      mouseForce={20}
+                      cursorSize={100}
+                      isViscous={false}
+                      viscous={30}
+                      iterationsViscous={32}
+                      iterationsPoisson={32}
+                      resolution={0.5}
+                      isBounce={false}
+                      autoDemo={true}
+                      autoSpeed={0.5}
+                      autoIntensity={2.2}
+                      takeoverDuration={0.25}
+                      autoResumeDelay={3000}
+                      autoRampDuration={0.6}
+                    />
+                  </div>
+                )}
               </Suspense>
             </div>
 
