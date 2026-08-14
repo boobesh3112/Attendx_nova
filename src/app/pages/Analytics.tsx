@@ -1,7 +1,7 @@
   import { useState, useEffect, useMemo, useRef } from "react";
   import { motion } from "motion/react";
   import { useNavigate } from "react-router";
-  import { BarChart3, Download, Share2, Calendar as CalendarIcon, TrendingUp, TrendingDown, X, Sun, CloudRain, Trophy, FileSpreadsheet, FileText } from "lucide-react";
+  import { BarChart3, Download, Share2, Calendar as CalendarIcon, TrendingUp, TrendingDown, X, Sun, CloudRain, Trophy, FileSpreadsheet, FileText, Sparkles, ArrowRight, Layers, Image as ImageIcon, FileCode, Code2 } from "lucide-react";
   import { AnimatedIcon } from "../components/AnimatedIcon";
   import { DonutChart } from "../components/DonutChart";
   import { facultyStorage } from "../utils/facultyStorage";
@@ -591,22 +591,17 @@
                 <span>View Calendar</span>
               </motion.button>
               <motion.button
-                whileTap={{ scale: 0.9 }}
-                onClick={generateCSV}
-                className="glass p-3 rounded-xl text-emerald-400 hover:text-emerald-300 flex items-center gap-1 text-xs font-semibold"
-                title="Export CSV"
+                whileTap={{ scale: 0.95 }}
+                onClick={() => {
+                  sounds.playClick();
+                  haptics.medium();
+                  navigate("/app/analytics/export");
+                }}
+                className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-md shadow-pink-500/20"
+                title="Open Export Center"
               >
-                <FileSpreadsheet size={18} />
-                <span className="hidden sm:inline">CSV</span>
-              </motion.button>
-              <motion.button
-                whileTap={{ scale: 0.9 }}
-                onClick={generatePDF}
-                className="glass p-3 rounded-xl text-indigo-400 hover:text-indigo-300 flex items-center gap-1 text-xs font-semibold"
-                title="Export PDF"
-              >
-                <FileText size={18} />
-                <span className="hidden sm:inline">PDF</span>
+                <Sparkles size={15} className="text-yellow-300" />
+                <span>Export Center</span>
               </motion.button>
               <motion.button
                 whileTap={{ scale: 0.9 }}
@@ -1187,6 +1182,77 @@
 
         {/* Faculty-wise Attendance */}
         <FacultyDonutSection />
+
+        {/* ── GOTO EXPORT CENTER BOTTOM SECTION ───────────────────────── */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, margin: "-20px" }}
+          className="relative overflow-hidden rounded-3xl p-6 sm:p-7 border border-purple-500/30 shadow-2xl shadow-purple-950/60 bg-gradient-to-br from-purple-950/70 via-indigo-950/60 to-slate-950/80 backdrop-blur-xl"
+        >
+          {/* Ambient decorative glow */}
+          <div className="absolute top-0 right-0 w-64 h-64 bg-pink-500/10 rounded-full blur-3xl pointer-events-none" />
+          <div className="absolute bottom-0 left-10 w-48 h-48 bg-purple-500/15 rounded-full blur-2xl pointer-events-none" />
+
+          <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-500/20 text-purple-300 text-xs font-bold border border-purple-500/30">
+                <Sparkles size={13} className="text-yellow-300 animate-spin" style={{ animationDuration: "6s" }} />
+                <span>Multi-Format Analytics & Report Engine</span>
+              </div>
+              <h3 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+                Export Attendance Data & Visual Infographics
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-300 max-w-xl leading-relaxed">
+                Generate high-quality formatted 1-day visual graphics, Excel workbooks, verified PDF documents, CSV spreadsheets, Markdown tables, JSON payloads, and plain text with customizable durations, filters, and themes.
+              </p>
+
+              {/* Format badges */}
+              <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                {[
+                  { label: "PNG Image (1-Day/Multi-Day)", icon: ImageIcon },
+                  { label: "Excel (.xlsx)", icon: FileSpreadsheet },
+                  { label: "PDF (.pdf)", icon: FileText },
+                  { label: "CSV (.csv)", icon: Layers },
+                  { label: "Markdown (.md)", icon: FileCode },
+                  { label: "JSON (.json)", icon: Code2 },
+                ].map((fmt) => {
+                  const Icon = fmt.icon;
+                  return (
+                    <span
+                      key={fmt.label}
+                      className="px-2.5 py-1 rounded-lg bg-white/10 text-slate-300 text-[11px] font-medium flex items-center gap-1 border border-white/10"
+                    >
+                      <Icon size={12} className="text-purple-300" />
+                      <span>{fmt.label}</span>
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Prominent Action Button named "goto export center" */}
+            <div className="shrink-0">
+              <motion.button
+                whileHover={{ scale: 1.04, boxShadow: "0 0 25px rgba(168, 85, 247, 0.5)" }}
+                whileTap={{ scale: 0.96 }}
+                onClick={() => {
+                  sounds.playClick();
+                  haptics.medium();
+                  navigate("/app/analytics/export");
+                }}
+                className="w-full md:w-auto px-6 py-4 rounded-2xl bg-gradient-to-r from-purple-600 via-indigo-600 to-pink-600 hover:from-purple-500 hover:via-indigo-500 hover:to-pink-500 text-white font-black text-sm sm:text-base flex items-center justify-center gap-3 shadow-xl shadow-purple-950/80 border border-purple-300/40 transition-all cursor-pointer group"
+                id="btn-goto-export-center"
+              >
+                <div className="p-1.5 rounded-xl bg-white/20 text-white">
+                  <Download size={18} className="group-hover:translate-y-0.5 transition-transform" />
+                </div>
+                <span className="tracking-wide uppercase">goto export center</span>
+                <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform text-pink-200" />
+              </motion.button>
+            </div>
+          </div>
+        </motion.div>
       </div>
     );
   }
