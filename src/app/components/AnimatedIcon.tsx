@@ -1,5 +1,6 @@
 import { motion } from "motion/react";
 import { type LucideIcon } from "lucide-react";
+import { useAnimatedIcons } from "../utils/animationMode";
 
 export type IconAnim =
   | "breathe"  // subtle scale pulse – generic idle
@@ -25,6 +26,8 @@ interface AnimatedIconProps {
   strokeWidth?: number;
   delay?: number;
   style?: React.CSSProperties;
+  /** Force enable or disable animation for specific instance if needed */
+  forceAnimate?: boolean;
 }
 
 const IDLE: Record<IconAnim, { animate: object; transition: object }> = {
@@ -89,8 +92,15 @@ export function AnimatedIcon({
   strokeWidth,
   delay = 0,
   style,
+  forceAnimate,
 }: AnimatedIconProps) {
-  const { animate, transition } = active ? ACTIVE : IDLE[anim];
+  const [globalAnimatedIcons] = useAnimatedIcons();
+  const shouldAnimate = forceAnimate !== undefined ? forceAnimate : globalAnimatedIcons;
+
+  const effectiveAnim = shouldAnimate ? anim : "none";
+  const effectiveActive = shouldAnimate ? active : false;
+
+  const { animate, transition } = effectiveActive ? ACTIVE : IDLE[effectiveAnim];
 
   return (
     <motion.span
@@ -98,10 +108,11 @@ export function AnimatedIcon({
       style={{ willChange: "transform", ...style }}
       animate={animate}
       transition={{ ...transition, delay }}
-      whileHover={HOVER}
-      whileTap={TAP}
+      whileHover={shouldAnimate ? HOVER : undefined}
+      whileTap={shouldAnimate ? TAP : undefined}
     >
       <Icon size={size} className={iconCls} strokeWidth={strokeWidth} />
     </motion.span>
   );
 }
+
