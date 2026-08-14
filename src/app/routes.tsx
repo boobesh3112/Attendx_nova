@@ -34,6 +34,7 @@ const FacultyPage = lazy(() => import("./pages/Faculty").then(m => ({ default: m
 const NavigationShowcase = lazy(() => import("./pages/NavigationShowcase").then(m => ({ default: m.NavigationShowcase })));
 const AttendanceCalendar = lazy(() => import("./pages/AttendanceCalendar").then(m => ({ default: m.AttendanceCalendar })));
 const HolidaysPage = lazy(() => import("./pages/Holidays").then(m => ({ default: m.HolidaysPage })));
+const ExportCenter = lazy(() => import("./pages/ExportCenter").then(m => ({ default: m.ExportCenter })));
 
 // ─── Per-page animated wrapper ────────────────────────────────────────────────
 /**
@@ -110,6 +111,8 @@ export const router = createHashRouter([
           { path: "mark",     element: <PageShell><Mark /></PageShell>      },
           { path: "analytics",element: <PageShell><Analytics /></PageShell> },
           { path: "analytics/calendar", element: <PageShell><AttendanceCalendar /></PageShell> },
+          { path: "analytics/export", element: <PageShell><ExportCenter /></PageShell> },
+          { path: "export", element: <PageShell><ExportCenter /></PageShell> },
           { path: "calendar", element: <PageShell><AttendanceCalendar /></PageShell> },
           { path: "students", element: <PageShell><Students /></PageShell>  },
           { path: "timetable",element: <PageShell><Timetable /></PageShell> },
