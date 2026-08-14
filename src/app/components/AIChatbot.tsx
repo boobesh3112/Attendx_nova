@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useCallback, lazy, Suspense, startTransiti
 import { StrandsLoader } from "./StrandsLoader";
 import { motion, AnimatePresence } from "motion/react";
 
-const LightPillar = lazy(() => import("./LightPillar"));
+const LiquidEther = lazy(() => import("./LiquidEther"));
 import {
   X, Send, Bot, Sparkles,
   Users, BarChart3, Clock, AlertTriangle, ChevronRight, Trash2, Lightbulb
@@ -1000,22 +1000,25 @@ export function AIChatbot({ hideFab = false }: { hideFab?: boolean } = {}) {
             className="fixed bottom-24 left-2 right-2 sm:left-auto sm:right-4 sm:w-[440px] z-50 glass-strong rounded-3xl overflow-hidden flex flex-col shadow-2xl shadow-black/40"
             style={{ maxHeight: "calc(100vh - 120px)", height: "min(680px, calc(100vh - 120px))" }}
           >
-            {/* Light Pillar Ambient Shader Background */}
-            <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl z-0 opacity-80">
+            {/* Liquid Ether Ambient Fluid Shader Background */}
+            <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl z-0 opacity-70">
               <Suspense fallback={null}>
-                <LightPillar
-                  topColor="#7C3AED"
-                  bottomColor="#EC4899"
-                  intensity={1.0}
-                  rotationSpeed={0.3}
-                  glowAmount={0.006}
-                  pillarWidth={3.0}
-                  pillarHeight={0.4}
-                  noiseIntensity={0.35}
-                  pillarRotation={10}
-                  interactive={false}
-                  mixBlendMode="screen"
-                  quality="high"
+                <LiquidEther
+                  colors={["#5227FF", "#FF9FFC", "#B497CF"]}
+                  mouseForce={20}
+                  cursorSize={100}
+                  isViscous={false}
+                  viscous={30}
+                  iterationsViscous={32}
+                  iterationsPoisson={32}
+                  resolution={0.5}
+                  isBounce={false}
+                  autoDemo={true}
+                  autoSpeed={0.5}
+                  autoIntensity={2.2}
+                  takeoverDuration={0.25}
+                  autoResumeDelay={3000}
+                  autoRampDuration={0.6}
                 />
               </Suspense>
             </div>
