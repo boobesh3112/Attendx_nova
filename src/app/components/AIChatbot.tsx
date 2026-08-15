@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, lazy, Suspense, startTransition } from "react";
-import { StrandsLoader } from "./StrandsLoader";
+import { StrandsLoader, TypingDots } from "./StrandsLoader";
 import { motion, AnimatePresence } from "motion/react";
 import { useApp } from "../context/AppContext";
 
@@ -29,6 +29,7 @@ interface Message {
   timestamp: Date;
   actions?: { label: string; fn?: () => void }[];
   insights?: string[];
+  isNew?: boolean;
 }
 
 const SUGGESTED_PROMPTS = [
@@ -828,26 +829,129 @@ function parseActions(userText: string, botText: string): { label: string; path:
   return actions.slice(0, 2);
 }
 
-// ─── Render markdown bold ─────────────────────────────────────────────────────
+// ─── Render markdown bold & formatted text ───────────────────────────────────
 
 function RenderText({ text }: { text: string }) {
   const lines = text.split("\n");
   return (
     <>
       {lines.map((line, li) => {
-        const parts = line.split(/(\*\*[^*]+\*\*)/g);
+        const parts: React.ReactNode[] = [];
+        let remaining = line;
+        let pIdx = 0;
+
+        while (remaining.length > 0) {
+          const boldMatch = remaining.match(/^(\*\*([^*]+)\*\*|\*\*([^*]*)$)/);
+          if (boldMatch) {
+            if (boldMatch[2] !== undefined) {
+              parts.push(
+                <strong key={`b-${pIdx++}`} className="font-semibold text-white">
+                  {boldMatch[2]}
+                </strong>
+              );
+              remaining = remaining.slice(boldMatch[0].length);
+            } else {
+              parts.push(
+                <strong key={`b-open-${pIdx++}`} className="font-semibold text-white">
+                  {boldMatch[3]}
+                </strong>
+              );
+              remaining = "";
+            }
+          } else {
+            const nextBold = remaining.indexOf("**");
+            if (nextBold === -1) {
+              parts.push(<span key={`t-${pIdx++}`}>{remaining}</span>);
+              remaining = "";
+            } else if (nextBold === 0) {
+              parts.push(<span key={`t-${pIdx++}`}>*</span>);
+              remaining = remaining.slice(1);
+            } else {
+              parts.push(<span key={`t-${pIdx++}`}>{remaining.slice(0, nextBold)}</span>);
+              remaining = remaining.slice(nextBold);
+            }
+          }
+        }
+
         return (
           <span key={li}>
-            {parts.map((part, pi) =>
-              part.startsWith("**") && part.endsWith("**")
-                ? <strong key={pi} className="font-semibold text-white">{part.slice(2, -2)}</strong>
-                : <span key={pi}>{part}</span>
-            )}
+            {parts}
             {li < lines.length - 1 && <br />}
           </span>
         );
       })}
     </>
+  );
+}
+
+// ─── Typewriter Message Component ─────────────────────────────────────────────
+
+function TypewriterMessage({
+  text,
+  isNew = false,
+  onProgress,
+  onComplete,
+}: {
+  text: string;
+  isNew?: boolean;
+  onProgress?: () => void;
+  onComplete?: () => void;
+}) {
+  const [displayedLength, setDisplayedLength] = useState(isNew ? 0 : text.length);
+  const [done, setDone] = useState(!isNew);
+  const onProgressRef = useRef(onProgress);
+  const onCompleteRef = useRef(onComplete);
+
+  useEffect(() => {
+    onProgressRef.current = onProgress;
+    onCompleteRef.current = onComplete;
+  });
+
+  useEffect(() => {
+    if (!isNew) {
+      setDisplayedLength(text.length);
+      setDone(true);
+      return;
+    }
+
+    setDisplayedLength(0);
+    setDone(false);
+
+    const total = text.length;
+    // Adapt typing speed based on response length for optimal pacing
+    const step = total > 500 ? 5 : total > 250 ? 3 : total > 100 ? 2 : 1;
+    const interval = total > 500 ? 10 : total > 250 ? 14 : 18;
+
+    let current = 0;
+    const timer = setInterval(() => {
+      current += step;
+      if (current >= total) {
+        setDisplayedLength(total);
+        setDone(true);
+        clearInterval(timer);
+        onCompleteRef.current?.();
+      } else {
+        setDisplayedLength(current);
+        onProgressRef.current?.();
+      }
+    }, interval);
+
+    return () => clearInterval(timer);
+  }, [text, isNew]);
+
+  const sliced = text.slice(0, displayedLength);
+
+  return (
+    <span className="relative">
+      <RenderText text={sliced} />
+      {!done && (
+        <motion.span
+          animate={{ opacity: [1, 0, 1] }}
+          transition={{ duration: 0.5, repeat: Infinity, ease: "easeInOut" }}
+          className="inline-block w-1.5 h-3.5 ml-1 bg-pink-400 align-middle rounded-sm shadow-sm shadow-pink-500/50"
+        />
+      )}
+    </span>
   );
 }
 
@@ -914,7 +1018,10 @@ export function AIChatbot({ hideFab = false }: { hideFab?: boolean } = {}) {
 
   const addMessage = useCallback((msg: Omit<Message, "id" | "timestamp">) => {
     setMessages((prev) => [...prev, {
-      ...msg, id: Math.random().toString(36).slice(2), timestamp: new Date(),
+      ...msg,
+      isNew: msg.isNew !== undefined ? msg.isNew : (msg.role === "bot"),
+      id: Math.random().toString(36).slice(2),
+      timestamp: new Date(),
     }]);
   }, []);
 
@@ -1161,22 +1268,41 @@ export function AIChatbot({ hideFab = false }: { hideFab?: boolean } = {}) {
                           ? "bg-gradient-to-br from-purple-600 to-pink-600 text-white rounded-br-sm"
                           : "bg-white/10 text-white rounded-bl-sm"
                       }`}>
-                        {msg.role === "bot" ? <RenderText text={msg.text} /> : msg.text}
+                        {msg.role === "bot" ? (
+                          <TypewriterMessage
+                            text={msg.text}
+                            isNew={msg.isNew}
+                            onProgress={() => bottomRef.current?.scrollIntoView({ behavior: "smooth" })}
+                            onComplete={() => bottomRef.current?.scrollIntoView({ behavior: "smooth" })}
+                          />
+                        ) : (
+                          msg.text
+                        )}
                       </div>
 
                       {msg.insights && msg.insights.length > 0 && (
-                        <div className="mt-1 space-y-1">
+                        <motion.div
+                          initial={{ opacity: 0, y: 4 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ delay: msg.isNew ? 0.3 : 0 }}
+                          className="mt-1 space-y-1 w-full"
+                        >
                           {msg.insights.map((insight, i) => (
                             <div key={i} className="flex items-start gap-1.5 px-2 py-1.5 bg-blue-500/10 border border-blue-500/20 rounded-lg">
                               <AnimatedIcon icon={Lightbulb} size={12} iconCls="text-blue-400 mt-0.5 flex-shrink-0" anim="pulse" />
                               <p className="text-blue-200 text-[11px] leading-relaxed">{insight}</p>
                             </div>
                           ))}
-                        </div>
+                        </motion.div>
                       )}
 
                       {msg.actions && msg.actions.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 mt-1">
+                        <motion.div
+                          initial={{ opacity: 0, y: 4 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ delay: msg.isNew ? 0.4 : 0 }}
+                          className="flex flex-wrap gap-1.5 mt-1"
+                        >
                           {msg.actions.map((action, i) => (
                             <motion.button key={i} whileTap={{ scale: 0.95 }}
                               onClick={() => { action.fn?.(); haptics.light(); }}
@@ -1185,7 +1311,7 @@ export function AIChatbot({ hideFab = false }: { hideFab?: boolean } = {}) {
                               <AnimatedIcon icon={ChevronRight} size={10} anim="bounce" />
                             </motion.button>
                           ))}
-                        </div>
+                        </motion.div>
                       )}
 
                       <p className="text-white/30 text-[10px] px-1">
@@ -1195,17 +1321,27 @@ export function AIChatbot({ hideFab = false }: { hideFab?: boolean } = {}) {
                   </motion.div>
                 ))}
 
-                {/* Typing indicator */}
+                {/* Typing indicator with Strands + Pulsing Dots */}
                 <AnimatePresence>
                   {typing && (
-                    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }}
-                      className="flex items-center gap-2">
-                      <div className="w-7 h-7 bg-gradient-to-br from-purple-500 to-pink-500 rounded-full flex items-center justify-center flex-shrink-0">
+                    <motion.div
+                      initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 8, scale: 0.96 }}
+                      className="flex items-center gap-2"
+                    >
+                      <div className="w-7 h-7 bg-gradient-to-br from-purple-500 to-pink-500 rounded-full flex items-center justify-center flex-shrink-0 shadow-md shadow-purple-500/20">
                         <Bot size={12} className="text-white" />
                       </div>
-                      <div className="bg-white/10 px-4 py-3 rounded-2xl rounded-bl-sm flex items-center gap-2">
-                        <StrandsLoader size={28} />
-                        <span className="text-white/40 text-xs">Nova is thinking…</span>
+                      <div className="bg-white/10 backdrop-blur-md border border-white/15 px-4 py-2.5 rounded-2xl rounded-bl-sm flex items-center gap-3 shadow-lg shadow-black/10">
+                        <StrandsLoader size={26} />
+                        {/* Pulsing Dots typing animation effect after Strands */}
+                        <div className="flex items-center gap-1.5 pl-1.5 border-l border-white/20">
+                          <TypingDots color="#f472b6" />
+                        </div>
+                        <span className="text-white/70 text-xs font-medium tracking-wide">
+                          Nova is thinking…
+                        </span>
                       </div>
                     </motion.div>
                   )}
