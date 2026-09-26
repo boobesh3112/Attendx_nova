@@ -1,4 +1,5 @@
 import { dataStore } from "../lib/dataStore";
+import { getCurrentUser } from "../lib/supabase/client";
 
 // Safe localStorage access (guards against SSR / build-time access)
 const isBrowser = typeof window !== "undefined";
@@ -18,6 +19,12 @@ const ls = {
   },
 };
 
+function syncIfAuthenticated(operation: () => Promise<unknown>): void {
+  void getCurrentUser().then((user) => {
+    if (user) return operation().catch((error) => console.warn("[storage] Supabase sync failed:", error));
+  });
+}
+
 const parse = <T>(raw: string | null, fallback: T): T => {
   if (!raw) return fallback;
   try {
@@ -35,7 +42,7 @@ export const storage = {
 
   saveStudents: (students: any[]): void => {
     ls.set("students", JSON.stringify(students));
-    dataStore.saveStudents(students).catch((err) => console.warn("[storage] Firestore sync error:", err));
+    syncIfAuthenticated(() => dataStore.saveStudents(students));
   },
 
   addStudent: (student: any): any[] => {
@@ -43,7 +50,7 @@ export const storage = {
     const newStudent = { ...student, id: student.id || Date.now().toString() };
     students.push(newStudent);
     ls.set("students", JSON.stringify(students));
-    dataStore.addStudent(newStudent).catch((err) => console.warn("[storage] Firestore add error:", err));
+    syncIfAuthenticated(() => dataStore.addStudent(newStudent));
     return students;
   },
 
@@ -53,7 +60,7 @@ export const storage = {
     if (idx !== -1) {
       students[idx] = { ...students[idx], ...updates };
       ls.set("students", JSON.stringify(students));
-      dataStore.updateStudent(id, updates).catch((err) => console.warn("[storage] Firestore update error:", err));
+      syncIfAuthenticated(() => dataStore.updateStudent(id, updates));
     }
     return students;
   },
@@ -61,7 +68,7 @@ export const storage = {
   deleteStudent: (id: string): any[] => {
     const filtered = storage.getStudents().filter((s: any) => s.id !== id);
     ls.set("students", JSON.stringify(filtered));
-    dataStore.deleteStudent(id).catch((err) => console.warn("[storage] Firestore delete error:", err));
+    syncIfAuthenticated(() => dataStore.deleteStudent(id));
     return filtered;
   },
 
@@ -77,7 +84,7 @@ export const storage = {
     const payload = { ...data, locked: true, savedAt: new Date().toISOString() };
     records[date] = payload;
     ls.set("attendanceRecords", JSON.stringify(records));
-    dataStore.saveAttendance(date, payload).catch((err) => console.warn("[storage] Firestore attendance sync error:", err));
+    syncIfAuthenticated(() => dataStore.saveAttendance(date, payload));
   },
 
   unlockAttendance: (date: string): void => {

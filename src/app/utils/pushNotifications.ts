@@ -1,17 +1,15 @@
 /**
  * Push Notifications — AttendX
  *
- * Wraps Firebase Cloud Messaging for in-app + background notifications.
- * All public functions are safe to call unconditionally — they silently
- * no-op when notifications are disabled or Firebase is not configured.
+ * Uses the browser Notification and Service Worker APIs for local notifications.
+ * All public functions are safe to call unconditionally and never require a
+ * third-party messaging provider.
  *
  * localStorage keys used:
  *   "notifications_enabled"  "true" | "false"
  *   "fcm_token"              FCM registration token (string)
  */
 
-import { getToken, onMessage } from "firebase/messaging";
-import { messaging, firebaseConfig, isConfigured } from "../../firebase";
 
 // ─── Storage keys ─────────────────────────────────────────────────────────────
 
@@ -57,51 +55,15 @@ export async function enableNotifications(): Promise<{
     return { success: false, error: "Your browser does not support push notifications." };
   }
 
-  if (!isConfigured) {
-    // Firebase not configured — show local notifications only
-    const perm = await Notification.requestPermission();
-    if (perm === "granted") {
-      localStorage.setItem(ENABLED_KEY, "true");
-      localStorage.removeItem(TOKEN_KEY);
-      return { success: true };
-    }
-    return { success: false, error: permissionError(perm) };
-  }
-
-  if (!messaging) {
-    return { success: false, error: "Messaging service is not available." };
-  }
-
   try {
-    // Request browser permission
     const permission = await Notification.requestPermission();
     if (permission !== "granted") {
       return { success: false, error: permissionError(permission) };
     }
 
-    // Register service worker
-    const registration = await navigator.serviceWorker.register(
-      "/firebase-messaging-sw.js",
-      { scope: "/" }
-    );
-
-    // Get FCM token
-    const token = await getToken(messaging, {
-      vapidKey:           firebaseConfig.vapidKey,
-      serviceWorkerRegistration: registration,
-    });
-
-    if (!token) {
-      return { success: false, error: "Failed to obtain notification token. Try again." };
-    }
-
-    localStorage.setItem(TOKEN_KEY,   token);
     localStorage.setItem(ENABLED_KEY, "true");
-
-    // Listen for foreground messages
-    setupForegroundListener();
-
-    return { success: true, token };
+    localStorage.removeItem(TOKEN_KEY);
+    return { success: true };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Failed to enable notifications.";
     return { success: false, error: msg };
@@ -111,25 +73,6 @@ export async function enableNotifications(): Promise<{
 export function disableNotifications(): void {
   localStorage.setItem(ENABLED_KEY, "false");
   localStorage.removeItem(TOKEN_KEY);
-}
-
-// ─── Foreground message listener ──────────────────────────────────────────────
-
-let foregroundListenerActive = false;
-
-function setupForegroundListener(): void {
-  if (!messaging || foregroundListenerActive) return;
-  foregroundListenerActive = true;
-  onMessage(messaging, (payload) => {
-    const { title, body } = payload.notification ?? {};
-    if (title && Notification.permission === "granted") {
-      new Notification(title, {
-        body:  body ?? "",
-        icon:  "/favicon.ico",
-        badge: "/favicon.ico",
-      });
-    }
-  });
 }
 
 // ─── Internal show helper ─────────────────────────────────────────────────────
