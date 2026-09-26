@@ -29,9 +29,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setStudents([]);
         return;
       }
-      const [profile, studentRows] = await Promise.all([dataStore.getUserProfile(authUser.id), dataStore.getStudents()]);
+      const [profile, studentRows, attendanceRecords] = await Promise.all([
+        dataStore.getUserProfile(authUser.id),
+        dataStore.getStudents(),
+        dataStore.getAttendance(),
+      ]);
       setSetupData(profile?.setup_data || null);
       setStudents(studentRows);
+      if (typeof window !== "undefined") {
+        localStorage.setItem("students", JSON.stringify(studentRows));
+        localStorage.setItem("attendanceRecords", JSON.stringify(attendanceRecords));
+        localStorage.setItem("setupData", JSON.stringify(profile?.setup_data || {}));
+      }
     } catch (error) {
       console.error("[v0] Error loading Supabase app data:", error);
     } finally {
