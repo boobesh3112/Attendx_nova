@@ -1,30 +1,6 @@
-/**
- * dataStore.ts — AttendX Nova Unified Data Access Layer
- * 
- * Provides transparent read/write operations with:
- *   1. Primary Firestore persistence
- *   2. Automatic localStorage fallback mirroring
- *   3. Offline detection and sync queue with last-write-wins timestamp conflict resolution
- *   4. Event notifications for UI offline/cache status indicators
- */
+import { supabase, getCurrentUser, subscribeToUserChanges } from "./supabase/client";
 
-import {
-  doc,
-  getDoc,
-  setDoc,
-  updateDoc,
-  collection,
-  getDocs,
-  query,
-  where,
-  deleteDoc,
-  serverTimestamp,
-} from "firebase/firestore";
-import { db } from "./firebase";
-import { storage } from "../utils/storage";
-
-// Event for UI offline status banner
-export const OFFLINE_EVENT_NAME = "attendx_offline_cache_used";
+export const OFFLINE_EVENT_NAME = "attendx_data_status";
 
 export interface DataStoreStatus {
   isOffline: boolean;
@@ -32,335 +8,129 @@ export interface DataStoreStatus {
   syncPendingCount: number;
 }
 
-let isOfflineMode = typeof navigator !== "undefined" ? !navigator.onLine : false;
-let cacheUsedFlag = false;
-
-if (typeof window !== "undefined") {
-  window.addEventListener("online", () => {
-    isOfflineMode = false;
-    notifyStatusChange();
-    syncOfflineQueue();
-  });
-  window.addEventListener("offline", () => {
-    isOfflineMode = true;
-    notifyStatusChange();
-  });
+function status(isOffline = typeof navigator !== "undefined" && !navigator.onLine): DataStoreStatus {
+  return { isOffline, usingCache: false, syncPendingCount: 0 };
 }
 
-function notifyStatusChange() {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(
-      new CustomEvent(OFFLINE_EVENT_NAME, {
-        detail: {
-          isOffline: isOfflineMode,
-          usingCache: cacheUsedFlag,
-          syncPendingCount: getOfflineQueue().length,
-        },
-      })
-    );
+function notify(isOffline = typeof navigator !== "undefined" && !navigator.onLine) {
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(OFFLINE_EVENT_NAME, { detail: status(isOffline) }));
+}
+
+async function userId() {
+  const user = await getCurrentUser();
+  if (!user) throw new Error("You must be signed in to access application data.");
+  return user.id;
+}
+
+function ensureOnline() {
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    notify(true);
+    throw new Error("You are offline. Reconnect and try again.");
   }
 }
 
-// ── Offline Queue Management ──────────────────────────────────────────────────
-const QUEUE_KEY = "attendx_offline_sync_queue";
-
-export interface SyncItem {
-  id: string;
-  type: "attendance" | "student" | "user" | "setup";
-  payload: any;
-  timestamp: number;
+export function subscribeToDataChanges(onChange: () => void) {
+  return getCurrentUser().then((user) => (user ? subscribeToUserChanges(user.id, onChange) : null));
 }
-
-function getOfflineQueue(): SyncItem[] {
-  try {
-    const raw = localStorage.getItem(QUEUE_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function addToOfflineQueue(item: Omit<SyncItem, "timestamp">) {
-  const queue = getOfflineQueue();
-  const newItem: SyncItem = { ...item, timestamp: Date.now() };
-  queue.push(newItem);
-  localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
-  notifyStatusChange();
-}
-
-function clearOfflineQueue() {
-  localStorage.removeItem(QUEUE_KEY);
-  notifyStatusChange();
-}
-
-/**
- * Reconnect Sync — Process offline items with Last-Write-Wins conflict resolution
- */
-export async function syncOfflineQueue() {
-  if (!navigator.onLine) return;
-  const queue = getOfflineQueue();
-  if (!queue.length) return;
-
-  console.log(`[DataStore] Syncing ${queue.length} offline queued items to Firestore...`);
-
-  const remaining: SyncItem[] = [];
-
-  for (const item of queue) {
-    try {
-      if (item.type === "attendance") {
-        const { date, data } = item.payload;
-        const ref = doc(db, "classes", data.classId || "default_class", "attendance", date);
-        const snapshot = await getDoc(ref);
-
-        if (snapshot.exists()) {
-          const remoteData = snapshot.data();
-          const remoteTs = remoteData.updatedAt?.toMillis?.() || new Date(remoteData.savedAt || 0).getTime();
-          if (remoteTs > item.timestamp) {
-            console.warn(`[DataStore Sync Conflict] Remote attendance for ${date} is newer. Keeping remote.`);
-            continue; // Remote wins
-          }
-        }
-        await setDoc(ref, { ...data, updatedAt: serverTimestamp() }, { merge: true });
-      } else if (item.type === "student") {
-        const { id, data, isDelete } = item.payload;
-        const ref = doc(db, "students", id);
-        if (isDelete) {
-          await deleteDoc(ref);
-        } else {
-          await setDoc(ref, { ...data, updatedAt: serverTimestamp() }, { merge: true });
-        }
-      } else if (item.type === "user") {
-        const { userId, data } = item.payload;
-        const ref = doc(db, "users", userId);
-        await setDoc(ref, { ...data, updatedAt: serverTimestamp() }, { merge: true });
-      } else if (item.type === "setup") {
-        const ref = doc(db, "classes", "default_class");
-        await setDoc(ref, { ...item.payload, updatedAt: serverTimestamp() }, { merge: true });
-      }
-    } catch (err) {
-      console.error("[DataStore Sync Failed] Item:", item, err);
-      remaining.push(item);
-    }
-  }
-
-  if (remaining.length > 0) {
-    localStorage.setItem(QUEUE_KEY, JSON.stringify(remaining));
-  } else {
-    clearOfflineQueue();
-    console.log("[DataStore Sync] All offline queued updates successfully pushed to Firestore!");
-  }
-}
-
-// ── API Methods ──────────────────────────────────────────────────────────────
 
 export const dataStore = {
-  // ── USER PROFILE ──
-  async getUserProfile(userId: string): Promise<any> {
-    try {
-      if (!navigator.onLine) throw new Error("Offline");
-      const ref = doc(db, "users", userId);
-      const snapshot = await getDoc(ref);
-      if (snapshot.exists()) {
-        const data = snapshot.data();
-        localStorage.setItem("user", JSON.stringify(data));
-        return data;
-      }
-    } catch (err) {
-      cacheUsedFlag = true;
-      notifyStatusChange();
-    }
-    // Fallback to localStorage
-    try {
-      return JSON.parse(localStorage.getItem("user") || "{}");
-    } catch {
-      return {};
-    }
+  async getUserProfile(id?: string) {
+    const ownerId = id || (await userId());
+    const { data, error } = await supabase.from("profiles").select("*").eq("id", ownerId).maybeSingle();
+    if (error) throw new Error(error.message);
+    return data || { id: ownerId };
   },
 
-  async saveUserProfile(userId: string, data: any): Promise<void> {
-    // 1. Local mirror
-    const existing = (() => { try { return JSON.parse(localStorage.getItem("user") || "{}"); } catch { return {}; } })();
-    const updated = { ...existing, ...data, id: userId };
-    localStorage.setItem("user", JSON.stringify(updated));
-
-    // 2. Firestore write or queue
-    if (navigator.onLine) {
-      try {
-        const ref = doc(db, "users", userId);
-        await setDoc(ref, { ...updated, updatedAt: serverTimestamp() }, { merge: true });
-        return;
-      } catch (err) {
-        console.warn("Firestore write failed, queueing offline user update:", err);
-      }
-    }
-    addToOfflineQueue({ id: userId, type: "user", payload: { userId, data: updated } });
+  async saveUserProfile(id: string, data: Record<string, unknown>) {
+    ensureOnline();
+    const ownerId = await userId();
+    if (ownerId !== id) throw new Error("You can only update your own profile.");
+    const { data: saved, error } = await supabase.from("profiles").upsert({ id, ...data }, { onConflict: "id" }).select().single();
+    if (error) throw new Error(error.message);
+    return saved;
   },
 
-  // ── STUDENTS ──
-  async getStudents(): Promise<any[]> {
-    try {
-      if (!navigator.onLine) throw new Error("Offline");
-      const colRef = collection(db, "students");
-      const snapshot = await getDocs(colRef);
-      if (!snapshot.empty) {
-        const list = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
-        storage.saveStudents(list);
-        return list;
-      }
-    } catch (err) {
-      cacheUsedFlag = true;
-      notifyStatusChange();
-    }
-    return storage.getStudents();
+  async getStudents() {
+    const id = await userId();
+    const { data, error } = await supabase.from("students").select("*").eq("user_id", id).order("created_at", { ascending: true });
+    if (error) throw new Error(error.message);
+    return data || [];
   },
 
-  async saveStudents(students: any[]): Promise<void> {
-    storage.saveStudents(students);
-    if (!navigator.onLine) {
-      addToOfflineQueue({ id: "bulk_students", type: "student", payload: { students } });
-      return;
-    }
-    try {
-      for (const st of students) {
-        const ref = doc(db, "students", st.id || Date.now().toString());
-        await setDoc(ref, { ...st, updatedAt: serverTimestamp() }, { merge: true });
-      }
-    } catch (err) {
-      console.warn("Firestore saveStudents failed, saved locally:", err);
-    }
+  async saveStudents(students: Record<string, unknown>[]) {
+    ensureOnline();
+    const id = await userId();
+    const rows = students.map((student) => ({ ...student, user_id: id }));
+    const { data, error } = await supabase.from("students").upsert(rows).select();
+    if (error) throw new Error(error.message);
+    return data || [];
   },
 
-  async addStudent(student: any): Promise<any[]> {
-    const list = storage.addStudent(student);
-    const newStudent = list[list.length - 1];
-    if (navigator.onLine) {
-      try {
-        const ref = doc(db, "students", newStudent.id);
-        await setDoc(ref, { ...newStudent, updatedAt: serverTimestamp() });
-        return list;
-      } catch (err) {
-        console.warn("Failed to write new student to Firestore, queued offline:", err);
-      }
-    }
-    addToOfflineQueue({ id: newStudent.id, type: "student", payload: { id: newStudent.id, data: newStudent } });
-    return list;
+  async addStudent(student: Record<string, unknown>) {
+    ensureOnline();
+    const id = await userId();
+    const { data, error } = await supabase.from("students").insert({ ...student, user_id: id }).select().single();
+    if (error) throw new Error(error.message);
+    return this.getStudents();
   },
 
-  async updateStudent(id: string, updates: any): Promise<any[]> {
-    const list = storage.updateStudent(id, updates);
-    const updatedStudent = list.find((s: any) => s.id === id);
-    if (navigator.onLine && updatedStudent) {
-      try {
-        const ref = doc(db, "students", id);
-        await setDoc(ref, { ...updatedStudent, updatedAt: serverTimestamp() }, { merge: true });
-        return list;
-      } catch (err) {
-        console.warn("Failed to update student in Firestore, queued offline:", err);
-      }
-    }
-    if (updatedStudent) {
-      addToOfflineQueue({ id, type: "student", payload: { id, data: updatedStudent } });
-    }
-    return list;
+  async updateStudent(id: string, updates: Record<string, unknown>) {
+    ensureOnline();
+    const ownerId = await userId();
+    const { error } = await supabase.from("students").update(updates).eq("id", id).eq("user_id", ownerId);
+    if (error) throw new Error(error.message);
+    return this.getStudents();
   },
 
-  async deleteStudent(id: string): Promise<any[]> {
-    const list = storage.deleteStudent(id);
-    if (navigator.onLine) {
-      try {
-        const ref = doc(db, "students", id);
-        await deleteDoc(ref);
-        return list;
-      } catch (err) {
-        console.warn("Failed to delete student in Firestore, queued offline:", err);
-      }
-    }
-    addToOfflineQueue({ id, type: "student", payload: { id, isDelete: true } });
-    return list;
+  async deleteStudent(id: string) {
+    ensureOnline();
+    const ownerId = await userId();
+    const { error } = await supabase.from("students").delete().eq("id", id).eq("user_id", ownerId);
+    if (error) throw new Error(error.message);
+    return this.getStudents();
   },
 
-  // ── ATTENDANCE ──
-  async getAttendance(date?: string): Promise<any> {
-    try {
-      if (!navigator.onLine) throw new Error("Offline");
-      if (date) {
-        const ref = doc(db, "classes", "default_class", "attendance", date);
-        const snapshot = await getDoc(ref);
-        if (snapshot.exists()) {
-          const record = snapshot.data();
-          const all = storage.getAttendance();
-          all[date] = record;
-          localStorage.setItem("attendanceRecords", JSON.stringify(all));
-          return record;
-        }
-      } else {
-        const colRef = collection(db, "classes", "default_class", "attendance");
-        const snapshot = await getDocs(colRef);
-        if (!snapshot.empty) {
-          const records: Record<string, any> = {};
-          snapshot.docs.forEach((d) => {
-            records[d.id] = d.data();
-          });
-          localStorage.setItem("attendanceRecords", JSON.stringify(records));
-          return records;
-        }
-      }
-    } catch (err) {
-      cacheUsedFlag = true;
-      notifyStatusChange();
-    }
-    return storage.getAttendance(date);
+  async getAttendance(date?: string) {
+    const id = await userId();
+    let query = supabase.from("attendance_records").select("*").eq("user_id", id).order("attendance_date", { ascending: false });
+    if (date) query = query.eq("attendance_date", date);
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+    if (date) return data?.[0] || null;
+    return (data || []).reduce((records: Record<string, unknown>, record: any) => {
+      records[record.attendance_date] = record;
+      return records;
+    }, {});
   },
 
-  async saveAttendance(date: string, data: any): Promise<void> {
-    storage.saveAttendance(date, data);
-    const record = storage.getAttendance(date);
-
-    if (navigator.onLine) {
-      try {
-        const ref = doc(db, "classes", data.classId || "default_class", "attendance", date);
-        await setDoc(ref, { ...record, updatedAt: serverTimestamp() }, { merge: true });
-        return;
-      } catch (err) {
-        console.warn("Firestore saveAttendance failed, queueing offline item:", err);
-      }
-    }
-    addToOfflineQueue({ id: date, type: "attendance", payload: { date, data: record } });
+  async saveAttendance(date: string, data: Record<string, unknown>) {
+    ensureOnline();
+    const id = await userId();
+    const { data: saved, error } = await supabase.from("attendance_records").upsert({ user_id: id, attendance_date: date, records: data.records ?? data, locked: Boolean(data.locked) }, { onConflict: "user_id,attendance_date" }).select().single();
+    if (error) throw new Error(error.message);
+    return saved;
   },
 
-  // ── SETUP & INSTITUTION DATA ──
-  async getSetupData(): Promise<any> {
-    try {
-      if (!navigator.onLine) throw new Error("Offline");
-      const ref = doc(db, "classes", "default_class");
-      const snapshot = await getDoc(ref);
-      if (snapshot.exists()) {
-        const data = snapshot.data();
-        localStorage.setItem("setupData", JSON.stringify(data));
-        return data;
-      }
-    } catch (err) {
-      cacheUsedFlag = true;
-      notifyStatusChange();
-    }
-    try {
-      return JSON.parse(localStorage.getItem("setupData") || "{}");
-    } catch {
-      return {};
-    }
+  async deleteAttendance(date: string) {
+    ensureOnline();
+    const id = await userId();
+    const { error } = await supabase.from("attendance_records").delete().eq("user_id", id).eq("attendance_date", date);
+    if (error) throw new Error(error.message);
   },
 
-  async saveSetupData(data: any): Promise<void> {
-    localStorage.setItem("setupData", JSON.stringify(data));
-    if (navigator.onLine) {
-      try {
-        const ref = doc(db, "classes", "default_class");
-        await setDoc(ref, { ...data, updatedAt: serverTimestamp() }, { merge: true });
-        return;
-      } catch (err) {
-        console.warn("Firestore saveSetupData failed, queueing offline update:", err);
-      }
-    }
-    addToOfflineQueue({ id: "setupData", type: "setup", payload: data });
+  async getSetupData() {
+    const profile = await this.getUserProfile();
+    return profile?.setup_data || {};
+  },
+
+  async saveSetupData(data: Record<string, unknown>) {
+    ensureOnline();
+    const id = await userId();
+    const { data: saved, error } = await supabase.from("profiles").upsert({ id, setup_data: data }, { onConflict: "id" }).select().single();
+    if (error) throw new Error(error.message);
+    return saved;
   },
 };
+
+export { subscribeToUserChanges };
+notify();

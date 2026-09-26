@@ -1,5 +1,6 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from "react";
-import { storage } from "../utils/storage";
+import { createContext, useContext, useEffect, useState, ReactNode } from "react";
+import { dataStore, subscribeToDataChanges } from "../lib/dataStore";
+import { getCurrentUser, supabase } from "../lib/supabase/client";
 
 interface AppContextType {
   user: any;
@@ -18,58 +19,45 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [students, setStudents] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  const loadData = () => {
+  const loadData = async () => {
     setIsLoading(true);
     try {
-      const userData = JSON.parse(localStorage.getItem("user") || "null");
-      const setup = JSON.parse(localStorage.getItem("setupData") || "null");
-      const studentData = storage.getStudents();
-
-      setUser(userData);
-      setSetupData(setup);
-      setStudents(studentData);
+      const authUser = await getCurrentUser();
+      setUser(authUser);
+      if (!authUser) {
+        setSetupData(null);
+        setStudents([]);
+        return;
+      }
+      const [profile, studentRows] = await Promise.all([dataStore.getUserProfile(authUser.id), dataStore.getStudents()]);
+      setSetupData(profile?.setup_data || null);
+      setStudents(studentRows);
     } catch (error) {
-      console.error("Error loading app data:", error);
+      console.error("[v0] Error loading Supabase app data:", error);
     } finally {
       setIsLoading(false);
     }
   };
 
   useEffect(() => {
-    loadData();
+    void loadData();
+    const { data: listener } = supabase.auth.onAuthStateChange(() => void loadData());
+    let channel: any;
+    void subscribeToDataChanges(() => void loadData()).then((nextChannel) => { channel = nextChannel; });
+    return () => {
+      listener.subscription.unsubscribe();
+      if (channel) void supabase.removeChannel(channel);
+    };
   }, []);
 
-  const refreshStudents = () => {
-    setStudents(storage.getStudents());
-  };
+  const refreshStudents = () => void dataStore.getStudents().then(setStudents).catch((error) => console.error("[v0] Failed to refresh students:", error));
+  const refreshUser = () => void loadData();
 
-  const refreshUser = () => {
-    const userData = JSON.parse(localStorage.getItem("user") || "null");
-    const setup = JSON.parse(localStorage.getItem("setupData") || "null");
-    setUser(userData);
-    setSetupData(setup);
-  };
-
-  return (
-    <AppContext.Provider
-      value={{
-        user,
-        setupData,
-        students,
-        refreshStudents,
-        refreshUser,
-        isLoading,
-      }}
-    >
-      {children}
-    </AppContext.Provider>
-  );
+  return <AppContext.Provider value={{ user, setupData, students, refreshStudents, refreshUser, isLoading }}>{children}</AppContext.Provider>;
 }
 
 export function useApp() {
   const context = useContext(AppContext);
-  if (context === undefined) {
-    throw new Error("useApp must be used within an AppProvider");
-  }
+  if (!context) throw new Error("useApp must be used within an AppProvider");
   return context;
 }
